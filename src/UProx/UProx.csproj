@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>UProx</RootNamespace>
+    <AssemblyName>UProx</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged app: runs as a plain .exe, Windows App SDK runtime is bundled. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <ApplicationIcon>Assets\UProx.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>UProx</Product>
+    <Description>Панель управления Proxmox VE</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UProx.Core\UProx.Core.csproj" />
+  </ItemGroup>
+
+  <!--
+    dotnet publish of an unpackaged app leaves out the app's own UProx.pri (compiled XAML),
+    and the published exe then fails with XamlParseException. Add it to the publish list explicitly.
+  -->
+  <Target Name="UProxPublishPri" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(OutDir)$(TargetName).pri"
+                             RelativePath="$(TargetName).pri"
+                             CopyToPublishDirectory="PreserveNewest"
+                             Condition="Exists('$(OutDir)$(TargetName).pri') And '@(ResolvedFileToPublish->WithMetadataValue('RelativePath', '$(TargetName).pri'))' == ''" />
+    </ItemGroup>
+  </Target>
+
+</Project>

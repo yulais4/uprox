@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="UProx.Pages.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:UProx.Localization"
+    Background="Transparent">
+
+    <Grid>
+        <!-- Connection form -->
+        <ScrollViewer>
+            <StackPanel MaxWidth="460" Margin="32,48,32,32" Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <Image Width="48" Height="48" Source="ms-appx:///Assets/UProx.png" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="{l:Tr Ru='Подключение к Proxmox VE', En='Connect to Proxmox VE'}" />
+                        <TextBlock Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='Замена веб-интерфейса на порту 8006', En='A replacement for the web UI on port 8006'}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <InfoBar x:Name="ErrorBar" IsOpen="False" Severity="Error" />
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="110" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="HostBox" Header="{l:Tr Ru='Адрес сервера', En='Server address'}" LostFocus="HostBox_LostFocus" PlaceholderText="{l:Tr Ru='192.168.1.10 или pve.local', En='192.168.1.10 or pve.local'}" />
+                    <NumberBox x:Name="PortBox" Grid.Column="1" Header="{l:Tr Ru='Порт', En='Port'}" Maximum="65535" Minimum="1" SpinButtonPlacementMode="Hidden" Value="8006" />
+                </Grid>
+
+                <TextBox x:Name="NameBox" Header="{l:Tr Ru='Название (необязательно)', En='Name (optional)'}" PlaceholderText="{l:Tr Ru='Например: Домашний кластер', En='For example: Home cluster'}" />
+
+                <RadioButtons x:Name="AuthModeRadios" Header="{l:Tr Ru='Способ входа', En='Sign-in method'}" MaxColumns="2" SelectionChanged="AuthMode_SelectionChanged">
+                </RadioButtons>
+
+                <StackPanel x:Name="PasswordPanel" Spacing="14">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="UserBox" Header="{l:Tr Ru='Пользователь', En='User'}" Text="root" />
+                        <ComboBox x:Name="RealmBox" Grid.Column="1" HorizontalAlignment="Stretch" Header="{l:Tr Ru='Область (realm)', En='Realm'}" />
+                    </Grid>
+                    <PasswordBox x:Name="PasswordBox" Header="{l:Tr Ru='Пароль', En='Password'}" KeyDown="Secret_KeyDown" />
+                </StackPanel>
+
+                <StackPanel x:Name="TokenPanel" Spacing="14" Visibility="Collapsed">
+                    <TextBox x:Name="TokenIdBox" Header="{l:Tr Ru='ID токена', En='Token ID'}" PlaceholderText="root@pam!uprox" />
+                    <PasswordBox x:Name="TokenSecretBox" Header="{l:Tr Ru='Секрет', En='Secret'}" KeyDown="Secret_KeyDown" PlaceholderText="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    <TextBlock Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='С API-токеном недоступна встроенная консоль (noVNC/xterm.js): для неё Proxmox требует вход по паролю.', En='The embedded console (noVNC/xterm.js) is not available with an API token: Proxmox requires a password login for it.'}" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <CheckBox x:Name="RememberBox" Content="{l:Tr Ru='Запомнить пароль (хранится в диспетчере учётных данных Windows)', En='Remember password (stored in Windows Credential Manager)'}" />
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="ConnectButton" MinWidth="140" Click="Connect_Click" Style="{StaticResource AccentButtonStyle}">
+                        <TextBlock Text="{l:Tr Ru='Подключиться', En='Connect'}" />
+                    </Button>
+                    <Button x:Name="DeleteServerButton" Click="DeleteServer_Click" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                            <TextBlock Text="{l:Tr Ru='Удалить подключение', En='Remove connection'}" />
+                        </StackPanel>
+                    </Button>
+                    <ProgressRing x:Name="Busy" Width="20" Height="20" IsActive="False" />
+                    <TextBlock x:Name="BusyText" VerticalAlignment="Center" Style="{StaticResource LabelTextStyle}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

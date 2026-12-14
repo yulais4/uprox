@@ -1,0 +1,73 @@
+<!--
+  UProx MSI, per-user: installs to %LOCALAPPDATA%\Programs\UProx without administrator rights.
+  Built by tools/build-release.ps1; variables:
+    PublishDir - folder with the self-contained publish output
+    Version    - product version (x.y.z)
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="UProx"
+           Manufacturer="UProx"
+           Version="$(var.Version)"
+           UpgradeCode="5A4CAAC7-5742-47B4-92B0-4C7652914DBC"
+           Scope="perUser"
+           Compressed="yes">
+
+    <SummaryInformation Description="!(loc.Description)" />
+
+    <!-- Newer version replaces the old one; reinstalling the same version is allowed. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.Downgrade)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="UProx.ico" SourceFile="$(var.PublishDir)\Assets\UProx.ico" />
+    <Property Id="ARPPRODUCTICON" Value="UProx.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://www.proxmox.com/" />
+    <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="UProx" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="UProx" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="MainExe">
+        <File Id="UProxExe" Source="$(var.PublishDir)\UProx.exe" KeyPath="yes" />
+      </Component>
+      <Files Include="$(var.PublishDir)\**">
+        <Exclude Files="$(var.PublishDir)\UProx.exe" />
+        <Exclude Files="$(var.PublishDir)\*.pdb" />
+        <Exclude Files="$(var.PublishDir)\UProx.portable" />
+      </Files>
+    </ComponentGroup>
+
+    <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="6C2F9A7E-3D41-4B8E-9C55-2E0B7F1A9D30">
+      <Shortcut Id="UProxShortcut"
+                Name="UProx"
+                Description="!(loc.Description)"
+                Target="[#UProxExe]"
+                WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\UProx" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- Wizard: welcome, folder, install, finish with "Launch UProx" (no license page). -->
+    <UI>
+      <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#UProxExe]" />
+    <CustomAction Id="LaunchApplication" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+  </Package>
+</Wix>

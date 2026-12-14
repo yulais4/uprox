@@ -1,0 +1,23 @@
+# Build output
+bin/
+obj/
+dist/
+publish/
+*.wixpdb
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Local test data and certificates for tools/mock_pve.py
+test-data/
+*.pem
+*.key
+*.pfx
+
+# Python
+__pycache__/
+*.pyc
