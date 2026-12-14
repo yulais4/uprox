@@ -1,0 +1,5 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US" Codepage="1252">
+  <String Id="Description" Value="Proxmox VE management console" />
+  <String Id="Downgrade" Value="A newer version of UProx is already installed. Uninstall it first." />
+  <String Id="LaunchApp" Value="Launch UProx" />
+</WixLocalization>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="UProx.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:UProx.Localization"
+    Background="Transparent">
+
+    <ScrollViewer>
+        <StackPanel MaxWidth="760" Margin="56,8,32,32" HorizontalAlignment="Left" Spacing="12">
+            <TextBlock Margin="0,0,0,8" Style="{StaticResource TitleTextBlockStyle}" Text="{l:Tr Ru='Параметры', En='Settings'}" />
+
+            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Внешний вид', En='Appearance'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="16">
+                    <RadioButtons x:Name="LanguageRadios" Header="Язык / Language" SelectionChanged="Language_SelectionChanged">
+                        <RadioButton Content="{l:Tr Ru='Как в системе', En='System default'}" Tag="system" />
+                        <RadioButton Content="Русский" Tag="ru" />
+                        <RadioButton Content="English" Tag="en" />
+                    </RadioButtons>
+                    <RadioButtons x:Name="ThemeRadios" Header="{l:Tr Ru='Тема', En='Theme'}" SelectionChanged="Theme_SelectionChanged">
+                        <RadioButton Content="{l:Tr Ru='Как в системе', En='Use system setting'}" Tag="system" />
+                        <RadioButton Content="{l:Tr Ru='Светлая', En='Light'}" Tag="light" />
+                        <RadioButton Content="{l:Tr Ru='Тёмная', En='Dark'}" Tag="dark" />
+                    </RadioButtons>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Работа', En='Behavior'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="16">
+                    <NumberBox
+                        x:Name="RefreshBox"
+                        Width="260"
+                        HorizontalAlignment="Left"
+                        Header="{l:Tr Ru='Интервал обновления, секунд', En='Refresh interval, seconds'}"
+                        Maximum="300"
+                        Minimum="2"
+                        SpinButtonPlacementMode="Compact"
+                        ValueChanged="Refresh_ValueChanged" />
+                    <ToggleSwitch
+                        x:Name="XtermSwitch"
+                        Header="{l:Tr Ru='Консоль контейнеров через xterm.js (иначе noVNC)', En='Container console via xterm.js (otherwise noVNC)'}"
+                        OffContent="{l:Tr Ru='Выкл.', En='Off'}"
+                        OnContent="{l:Tr Ru='Вкл.', En='On'}"
+                        Toggled="Xterm_Toggled" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='О программе', En='About'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Image Width="32" Height="32" Source="ms-appx:///Assets/UProx.png" />
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="UProx" />
+                            <TextBlock x:Name="VersionText" Style="{StaticResource LabelTextStyle}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock x:Name="DataDirText" Style="{StaticResource LabelTextStyle}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <Button Click="OpenDataDir_Click" Content="{l:Tr Ru='Открыть папку с настройками и журналом', En='Open settings and log folder'}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

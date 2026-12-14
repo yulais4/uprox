@@ -1,0 +1,5 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="ru-RU" Codepage="1251">
+  <String Id="Description" Value="Панель управления Proxmox VE" />
+  <String Id="Downgrade" Value="Уже установлена более новая версия UProx. Сначала удалите её." />
+  <String Id="LaunchApp" Value="Запустить UProx" />
+</WixLocalization>
