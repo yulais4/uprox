@@ -142,7 +142,7 @@
                                 <StackPanel Opacity="{x:Bind ContentOpacity, Mode=OneWay}" Orientation="Horizontal" Spacing="10">
                                     <Grid Width="20" Height="20">
                                         <FontIcon FontSize="16" Glyph="{x:Bind Glyph, Mode=OneWay}" Visibility="{x:Bind GlyphVisibility, Mode=OneWay}" />
-                                        <controls:LxcIcon Width="17" Height="17" Visibility="{x:Bind LxcIconVisibility, Mode=OneWay}" />
+                                        <controls:LxcIcon Width="16" Height="16" Visibility="{x:Bind LxcIconVisibility, Mode=OneWay}" />
                                         <Ellipse
                                             Width="8"
                                             Height="8"

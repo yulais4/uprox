@@ -13,9 +13,11 @@ namespace UProx.Controls;
 /// </summary>
 public sealed class LxcIcon : UserControl
 {
-    // 20 x 20 design grid, isometric cube around (10, 10): outline plus the three front edges.
+    // 16 x 16 grid, the size of the 16 px Segoe Fluent glyphs, with a 1 px stroke like theirs.
+    // Straight edges lie on pixel centres (x.5) so they stay one pixel wide at 100 % scale, and the
+    // slopes are 2:1 so the diagonals are clean too. Outline plus the three front edges.
     private const string Cube =
-        "M10,1.4 L17.45,5.7 L17.45,14.3 L10,18.6 L2.55,14.3 L2.55,5.7 Z M10,10 L10,18.6 M10,10 L2.55,5.7 M10,10 L17.45,5.7";
+        "M8.5,1.5 L14.5,4.5 L14.5,12.5 L8.5,15.5 L2.5,12.5 L2.5,4.5 Z M8.5,7.5 L8.5,15.5 M8.5,7.5 L2.5,4.5 M8.5,7.5 L14.5,4.5";
 
     public LxcIcon()
     {
@@ -23,15 +25,15 @@ public sealed class LxcIcon : UserControl
         var path = new Path
         {
             Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), Cube),
-            StrokeThickness = 1.2,
-            StrokeLineJoin = PenLineJoin.Round,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
+            StrokeThickness = 1,
+            StrokeLineJoin = PenLineJoin.Miter,
+            StrokeStartLineCap = PenLineCap.Flat,
+            StrokeEndLineCap = PenLineCap.Flat,
             // A UserControl's Foreground is not inherited from the tree item (it stays black), so the
             // colour comes from a ThemeResource style that follows the theme.
             Style = (Style)Application.Current.Resources["LxcIconPathStyle"],
         };
-        var canvas = new Canvas { Width = 20, Height = 20 };
+        var canvas = new Canvas { Width = 16, Height = 16 };
         canvas.Children.Add(path);
         Content = new Viewbox { Child = canvas, Stretch = Stretch.Uniform };
     }
