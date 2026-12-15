@@ -50,7 +50,7 @@
 - **Nodes.** Load, details, charts, network, services, an embedded Shell, reboot and shutdown, bulk start and stop.
 - **Storage.** Usage and content. Upload of ISO images, container templates, VM import images (.qcow2, .raw, .vmdk, .ova) and backups; download from a URL straight to the node; saving any file-based volume (backups, ISO images, templates, disk images) to this computer. The Proxmox API cannot send files or accept backups, so those two go directly to the node over SFTP (SSH), with the node key confirmed on first use.
 - **Tasks.** The cluster task log with a live task log and a stop button.
-- **Interface.** Russian and English, light and dark themes, both switchable in Settings.
+- **Interface.** Russian and English, light and dark themes, both switchable in Settings. The app theme may differ from the Windows one.
 
 ## Screenshots
 
@@ -68,6 +68,8 @@ Download a build from the [Releases](../../releases) page. Two variants are publ
 | File | Description |
 |---|---|
 | `UProx-<version>-win-x64.msi` | **Installer.** Installs for all users to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights. Settings and saved connections stay in each user's `%LOCALAPPDATA%\UProx`. The installer speaks Russian on a Russian Windows and English otherwise. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
+
+**Upgrading from 0.1.0.** Version 0.1.0 was installed per user, to `%LOCALAPPDATA%\Programs\UProx`, and the 0.2.0 installer cannot replace it. Uninstall UProx 0.1.0 in *Apps & features* first, then install 0.2.0. Saved connections and settings are kept.
 | `UProx-<version>-win-x64-portable.zip` | **Portable.** Unzip anywhere, e.g. to a USB stick, and run `UProx\UProx.exe`. Settings, the log and the WebView2 cache stay in the `Data` folder next to the exe. |
 
 **Requirements**
@@ -161,21 +163,24 @@ $env:UPROX_DATA_DIR = "$PWD\test-data"
 
 | Path | Contents |
 |---|---|
-| `src/UProx.Core` | Proxmox API client (`ProxmoxClient`) with no UI dependencies |
+| `src/UProx.Core` | Proxmox API client (`ProxmoxClient`), VNC (RFB) client, SFTP file access to nodes, tag styles; no UI dependencies |
 | `src/UProx` | The WinUI 3 app (see below) |
 | `installer/` | WiX source of the MSI |
 | `tools/build-release.ps1` | Builds the MSI and the portable ZIP |
+| `tools/msi-languages.ps1` | Merges the English and Russian MSIs into one |
 | `tools/mock_pve.py` | Fake Proxmox API for UI testing |
+| `tools/mock_sftp.py` | Fake SFTP server for file transfer testing |
 | `tools/make-icon.ps1` | Icon generator |
 | `docs/screenshots/` | Images used in this README |
 
 Folders inside `src/UProx`:
 
 - `Pages/`: application pages.
-- `Views/`: dialogs and the console.
+- `Views/`: dialogs, the consoles (WebView2 and built-in VNC) and file transfers.
 - `Datacenter/`: the datacenter sections, built on shared declarative tables and forms.
 - `Localization/`: RU/EN strings.
-- `Controls/`: the line chart control.
+- `Controls/`: charts, the Markdown renderer with code highlighting, the notes card, the transfer progress bar.
+- `ViewModels/`, `Helpers/`: tree items, tag chips, formatting and theme helpers.
 - `Services/`: settings, the log and secrets.
 
 ## Limitations
