@@ -87,7 +87,7 @@ public static class ResourceActions
             var online = r.IsOnline;
             Header(L.T($"Узел «{nodeName}»", $"Node '{nodeName}'"));
             items.Add(Item(L.T("Создать VM…", "Create VM…"), "\uE7F4", () => CreateGuestDialog.ShowAsync(root, GuestKind.Qemu, nodeName), online));
-            items.Add(Item(L.T("Создать CT…", "Create CT…"), "\uE7B8", () => CreateGuestDialog.ShowAsync(root, GuestKind.Lxc, nodeName), online));
+            items.Add(Item(L.T("Создать CT…", "Create CT…"), Glyphs.Container, () => CreateGuestDialog.ShowAsync(root, GuestKind.Lxc, nodeName), online));
             items.Add(new MenuFlyoutSeparator());
             items.Add(Item(L.T("Массовый запуск", "Bulk start"), "\uE768", () => NodeBulkAsync(root, nodeName, "startall"), online));
             items.Add(Item(L.T("Массовое выключение", "Bulk shutdown"), "\uE7E8", () => NodeBulkAsync(root, nodeName, "stopall"), online));

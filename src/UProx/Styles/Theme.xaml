@@ -121,10 +121,6 @@
         <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
     </Style>
 
-    <Style x:Key="LxcIconPathStyle" TargetType="Path">
-        <Setter Property="Stroke" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-    </Style>
-
     <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Consolas</FontFamily>
 
     <!-- Compact list items for table-like ListViews -->

@@ -269,7 +269,7 @@ public sealed partial class StoragePage : Page
                 items.Add(new MenuFlyoutSeparator());
                 break;
             case "vztmpl":
-                items.Add(Item(L.T("Создать контейнер из шаблона…", "Create CT from template…"), "\uE7B8", () => CreateGuestDialog.ShowAsync(XamlRoot, GuestKind.Lxc, _node, it.VolId)));
+                items.Add(Item(L.T("Создать контейнер из шаблона…", "Create CT from template…"), Glyphs.Container, () => CreateGuestDialog.ShowAsync(XamlRoot, GuestKind.Lxc, _node, it.VolId)));
                 items.Add(new MenuFlyoutSeparator());
                 break;
             case "images" or "rootdir" when it.VmId is { } vmid:

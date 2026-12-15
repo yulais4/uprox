@@ -24,7 +24,6 @@
             </Grid.ColumnDefinitions>
             <Grid Width="28" Height="28">
                 <FontIcon x:Name="KindIcon" FontSize="24" Glyph="&#xE7F4;" />
-                <controls:LxcIcon x:Name="LxcKindIcon" Width="24" Height="24" Visibility="Collapsed" />
             </Grid>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <StackPanel Orientation="Horizontal" Spacing="12">

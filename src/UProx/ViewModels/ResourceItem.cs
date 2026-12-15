@@ -28,7 +28,6 @@ public sealed class ResourceItem : Observable
     private string _tooltip = "";
     private bool _isExpanded;
     private double _opacity = 1;
-    private bool _lxcIcon;
     private List<TagChip> _tagChips = new();
     private string? _tagsKey;
 
@@ -45,20 +44,6 @@ public sealed class ResourceItem : Observable
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
     public double ContentOpacity { get => _opacity; private set => Set(ref _opacity, value); }
 
-    /// <summary>Containers use the drawn LXC icon instead of a font glyph.</summary>
-    public bool UsesLxcIcon
-    {
-        get => _lxcIcon;
-        private set
-        {
-            if (Set(ref _lxcIcon, value))
-            {
-                Raise(nameof(GlyphVisibility));
-                Raise(nameof(LxcIconVisibility));
-            }
-        }
-    }
-
     /// <summary>Tags drawn after the name, in the datacenter tag-style shape.</summary>
     public List<TagChip> TagChips { get => _tagChips; private set => Set(ref _tagChips, value); }
 
@@ -73,8 +58,6 @@ public sealed class ResourceItem : Observable
         TagChips = TagChip.Build(tags, shape);
     }
 
-    public Visibility GlyphVisibility => _lxcIcon ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility LxcIconVisibility => _lxcIcon ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Running/online status dot is hidden for the datacenter row.</summary>
     public Visibility DotVisibility => Kind == ResourceKind.Datacenter ? Visibility.Collapsed : Visibility.Visible;
@@ -135,8 +118,7 @@ public sealed class ResourceItem : Observable
             case ResourceKind.Qemu:
             case ResourceKind.Lxc:
                 Title = string.IsNullOrEmpty(r.Name) ? $"{r.VmId}" : $"{r.VmId} ({r.Name})";
-                Glyph = r.Template ? "" : Kind == ResourceKind.Qemu ? "" : "";
-                UsesLxcIcon = Kind == ResourceKind.Lxc && !r.Template;
+                Glyph = r.Template ? "\uE8A5" : Kind == ResourceKind.Qemu ? "\uE7F4" : Glyphs.Container;
                 UpdateTagChips(r.Tags);
                 Status = r.Status ?? "";
                 StatusBrush = r.Lock != null ? StatusBrushes.Paused : StatusBrushes.ForStatus(r.Status);

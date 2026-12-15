@@ -49,7 +49,7 @@ public sealed partial class GuestPage : Page
         _kind = parts[0] == "lxc" ? GuestKind.Lxc : GuestKind.Qemu;
         _vmid = parts.Length > 1 && int.TryParse(parts[1], out var v) ? v : 0;
 
-        KindIcon.Glyph = IsQemu ? "" : "";
+        KindIcon.Glyph = IsQemu ? "\uE7F4" : Glyphs.Container;
         DiskLabel.Text = IsQemu ? L.T("Загрузочный диск", "Boot disk") : L.T("Корневой диск", "Root disk");
         PauseButton.Visibility = ResumeButton.Visibility = ResetButton.Visibility = IsQemu ? Visibility.Visible : Visibility.Collapsed;
         DnsButton.Visibility = IsQemu ? Visibility.Collapsed : Visibility.Visible;
@@ -96,10 +96,7 @@ public sealed partial class GuestPage : Page
 
         var kindText = r.Template ? L.T("Шаблон", "Template") : IsQemu ? L.T("Виртуальная машина", "Virtual machine") : L.T("Контейнер", "Container");
         TitleText.Text = $"{kindText} {r.VmId}{(string.IsNullOrEmpty(r.Name) ? "" : $" ({r.Name})")}";
-        if (r.Template) KindIcon.Glyph = "";
-        var lxcIcon = !IsQemu && !r.Template;
-        LxcKindIcon.Visibility = lxcIcon ? Visibility.Visible : Visibility.Collapsed;
-        KindIcon.Visibility = lxcIcon ? Visibility.Collapsed : Visibility.Visible;
+        KindIcon.Glyph = r.Template ? "\uE8A5" : IsQemu ? "\uE7F4" : Glyphs.Container;
 
         var qmp = _status?.QmpStatus;
         var status = r.IsRunning && qmp is "paused" or "suspended" ? qmp : r.Status;
