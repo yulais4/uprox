@@ -31,22 +31,24 @@
 - **Sign-in.** Password (PAM, PVE, LDAP, AD) with a second factor (TOTP, Yubico OTP or a recovery key), or an API token.
 - **Certificates.** For a self-signed certificate the app shows the SHA-256 fingerprint and pins it after you confirm. If the certificate changes later, you get a warning.
 - **Several servers.** A hamburger menu, like the one in Windows Calculator, lists saved connections. With a remembered password, switching to another server takes one click. Passwords and token secrets are kept in Windows Credential Manager.
-- **Resource tree.** Nodes, VMs, containers and storages, with search, a context menu and auto-refresh.
+- **Resource tree.** Nodes, VMs, containers and storages, with search, sorting (by VMID, name or type), a context menu and auto-refresh.
+- **Tag colours.** Tags are shown in colour, as in the Proxmox VE 7.3+ web UI: circles, dense, full or hidden. Colour overrides, order and case sensitivity are set in Datacenter → Options → Tag colors. On older servers tags stay plain.
 - **Datacenter.** The full web UI menu, laid out horizontally, with sub-items in a second row:
   - Search, Summary, Notes, Cluster, Ceph, Options, Storage, Backup, Replication;
   - Permissions: ACL, users, API tokens, two-factor, groups, pools, roles, realms;
   - HA, SDN, ACME, Firewall, Metric Server, Resource Mappings, Notifications, Support.
 
   Tables support add, edit, delete and filter.
-- **Create VM and CT.** A one-page wizard: OS or template, disk, CPU and memory, network, and for containers also IPv4/IPv6, DNS, password and SSH keys.
+- **Create VM and CT.** A one-page wizard: OS or template, disk, CPU and memory (every QEMU CPU model; the list comes from the node on PVE 8+), network, and for containers also IPv4/IPv6, DNS, password and SSH keys.
 - **Guests.** For VMs and containers:
   - start, shutdown, reboot, stop, pause, reset;
-  - an embedded console (noVNC or xterm.js) in a tab or a separate window;
+  - an embedded console in a tab or a separate window: noVNC or xterm.js through WebView2, or a built-in VNC client that needs no browser at all;
   - IP addresses and RRD charts;
   - hardware and options editing, including network devices (bridge, VLAN, MAC, firewall, rate limit, MTU, and for containers static or DHCP IP, gateway and DNS);
   - snapshots and backups (create, restore, delete), clone, migrate, delete.
+- **Notes.** Datacenter, node, VM and container notes appear on their Summary pages and support Markdown (headings, emphasis, lists, task lists, tables, code, links), as in the PVE web UI. Code blocks are highlighted for bash, Python, JavaScript/TypeScript, JSON, YAML, PowerShell and diff (```bash and so on). A click on the notes opens the editor with a preview and a Markdown cheat sheet, each of which can be shown or hidden.
 - **Nodes.** Load, details, charts, network, services, an embedded Shell, reboot and shutdown, bulk start and stop.
-- **Storage.** Usage, content, ISO and template upload.
+- **Storage.** Usage and content. Upload of ISO images, container templates, VM import images (.qcow2, .raw, .vmdk, .ova) and backups; download from a URL straight to the node; saving any file-based volume (backups, ISO images, templates, disk images) to this computer. The Proxmox API cannot send files or accept backups, so those two go directly to the node over SFTP (SSH), with the node key confirmed on first use.
 - **Tasks.** The cluster task log with a live task log and a stop button.
 - **Interface.** Russian and English, light and dark themes, both switchable in Settings.
 
@@ -65,20 +67,20 @@ Download a build from the [Releases](../../releases) page. Two variants are publ
 
 | File | Description |
 |---|---|
-| `UProx-<version>-win-x64.msi` | **Installer.** Installs for the current user to `%LOCALAPPDATA%\Programs\UProx`; **no administrator rights are needed**. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
+| `UProx-<version>-win-x64.msi` | **Installer.** Installs for all users to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights. Settings and saved connections stay in each user's `%LOCALAPPDATA%\UProx`. The installer speaks Russian on a Russian Windows and English otherwise. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
 | `UProx-<version>-win-x64-portable.zip` | **Portable.** Unzip anywhere, e.g. to a USB stick, and run `UProx\UProx.exe`. Settings, the log and the WebView2 cache stay in the `Data` folder next to the exe. |
 
 **Requirements**
 
 - Windows 10 1809 (build 17763) or later, or Windows 11; x64 or ARM64.
-- Microsoft Edge WebView2 Runtime, for the embedded console only. Windows 11 already has it.
+- Optional: Microsoft Edge WebView2 Runtime for the noVNC/xterm.js console. Without it the built-in VNC client is used; it can also be chosen in Settings.
 - Nothing else: .NET and the Windows App SDK are bundled.
 
 **Silent install** for scripted deployment:
 
 ```powershell
-msiexec /i UProx-0.1.0-win-x64.msi /qn
-msiexec /x UProx-0.1.0-win-x64.msi /qn
+msiexec /i UProx-0.2.0-win-x64.msi /qn
+msiexec /x UProx-0.2.0-win-x64.msi /qn
 ```
 
 **Where the data is kept**
@@ -120,12 +122,11 @@ The script publishes a self-contained Release build and writes two files to `dis
 | Parameter | Meaning |
 |---|---|
 | `-Platform ARM64` | Build for ARM64 (`win-arm64`). The default is `x64`. |
-| `-Culture en-US` | English installer UI. The default is `ru-RU`. The app itself is bilingual either way. |
 | `-SkipPortable`, `-SkipMsi` | Build only one of the two packages. |
 | `-KeepPublish` | Keep the unpacked app in `dist\publish-<rid>\UProx`. |
 
 - The installer is built with [WiX Toolset 5](https://wixtoolset.org/). It is a local dotnet tool (`.config/dotnet-tools.json`): the script runs `dotnet tool restore` and adds the WiX extensions itself, so nothing has to be installed by hand.
-- The package is described in `installer/UProx.wxs`, and its texts are in `installer/*.wxl`.
+- The package is described in `installer/UProx.wxs`, and its texts are in `installer/*.wxl`. The script builds it once per language and `tools/msi-languages.ps1` merges them: the English MSI is the base, and the Russian one is embedded as a language transform that Windows Installer applies on a Russian Windows.
 - The version comes from `<Version>` in `src/UProx/UProx.csproj`. Bump it before you release an update.
 - A release build needs about 1 GB of free disk space.
 
@@ -138,7 +139,16 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 36
 python tools\mock_pve.py --port 18006 --cert cert.pem --key key.pem
 ```
 
-Sign in with server `127.0.0.1`, port `18006`, user `root`, realm `pam` and any password. Accept the certificate fingerprint when asked.
+Sign in with server `127.0.0.1`, port `18006`, user `root`, realm `pam` and any password. Accept the certificate fingerprint when asked. Add `--pve-version 7.2-3` to play an old server.
+
+File transfers over SFTP need a second mock that serves a folder as the node file system (needs `pip install paramiko`):
+
+```powershell
+python tools\mock_pve.py --port 18006 --cert cert.pem --key key.pem --files node
+python tools\mock_sftp.py --root node --port 2222 --password mock
+```
+
+Then sign in with the password `mock` and set the SSH port to 2222 when the app asks.
 
 To keep test settings apart from your real ones, set a separate data folder before you start the app:
 
@@ -170,7 +180,9 @@ Folders inside `src/UProx`:
 
 ## Limitations
 
-- The embedded console needs a password sign-in. Proxmox does not allow the web console with an API token.
+- The noVNC/xterm.js console needs a password sign-in; with an API token the built-in VNC client is used.
+- Snapshots are stored inside the VM disks, not as files, so they cannot be downloaded. Back the guest up and download the backup instead.
+- Disks on LVM, ZFS, Ceph RBD or Proxmox Backup Server are block devices or remote data, so they cannot be saved as files either.
 - WebAuthn/FIDO2 as a second factor is not supported yet. Use TOTP or an API token instead.
 - A few complex wizards are only in the web UI so far: ACME account registration, LDAP and OpenID realm setup, TOTP enrolment with a QR code, PCI and USB mappings. You can view these sections in UProx and delete entries there.
 

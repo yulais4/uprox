@@ -533,6 +533,14 @@ public sealed class ProxmoxClient : IDisposable
     public async Task<string?> GuestActionAsync(string node, GuestKind kind, int vmid, string action, CancellationToken ct = default)
         => AsUpid(await PostAsync($"{GuestPath(node, kind, vmid)}/status/{action}", ct: ct).ConfigureAwait(false));
 
+    /// <summary>Suspends a VM to disk (hibernate).</summary>
+    public async Task<string?> HibernateAsync(string node, int vmid, CancellationToken ct = default)
+        => AsUpid(await PostAsync($"{GuestPath(node, GuestKind.Qemu, vmid)}/status/suspend", [P("todisk", true)], ct).ConfigureAwait(false));
+
+    /// <summary>Turns a stopped guest into a template (cannot be undone).</summary>
+    public async Task<string?> ConvertToTemplateAsync(string node, GuestKind kind, int vmid, CancellationToken ct = default)
+        => AsUpid(await PostAsync($"{GuestPath(node, kind, vmid)}/template", ct: ct).ConfigureAwait(false));
+
     public async Task<string?> CloneGuestAsync(string node, GuestKind kind, int vmid, int newId, string? name, bool full,
         string? target = null, CancellationToken ct = default)
     {
@@ -582,6 +590,19 @@ public sealed class ProxmoxClient : IDisposable
         return AsUpid(await PostAsync($"nodes/{Seg(node)}/vzdump", form, ct).ConfigureAwait(false));
     }
 
+    /// <summary>Guest configuration stored inside a backup (GET .../vzdump/extractconfig).</summary>
+    public async Task<string> GetBackupConfigAsync(string node, string volId, CancellationToken ct = default)
+        => await GetAsync<string>($"nodes/{Seg(node)}/vzdump/extractconfig", [P("volume", volId)], ct).ConfigureAwait(false) ?? "";
+
+    /// <summary>Changes the notes or the protection of a volume (backups).</summary>
+    public async Task UpdateVolumeAsync(string node, string storage, string volId, string? notes = null, bool? isProtected = null, CancellationToken ct = default)
+    {
+        var form = new List<KeyValuePair<string, string>>();
+        if (notes != null) form.Add(P("notes", notes));
+        if (isProtected != null) form.Add(P("protected", isProtected.Value));
+        await PutAsync($"nodes/{Seg(node)}/storage/{Seg(storage)}/content/{Seg(volId)}", form, ct).ConfigureAwait(false);
+    }
+
     public async Task<string?> RestoreBackupAsync(string node, GuestKind kind, int vmid, string volId, string? storage, bool force, bool start, CancellationToken ct = default)
     {
         var form = new List<KeyValuePair<string, string>> { P("vmid", vmid) };
@@ -615,7 +636,37 @@ public sealed class ProxmoxClient : IDisposable
     public async Task<string?> DeleteVolumeAsync(string node, string storage, string volId, CancellationToken ct = default)
         => AsUpid(await DeleteAsync($"nodes/{Seg(node)}/storage/{Seg(storage)}/content/{Seg(volId)}", ct: ct).ConfigureAwait(false));
 
-    /// <summary>Uploads an ISO image or container template. Returns the task UPID.</summary>
+    /// <summary>Volume details; "path" is the file or device on the node.</summary>
+    public Task<VolumeInfo> GetVolumeInfoAsync(string node, string storage, string volId, CancellationToken ct = default)
+        => GetAsync<VolumeInfo>($"nodes/{Seg(node)}/storage/{Seg(storage)}/content/{Seg(volId)}", ct: ct);
+
+    /// <summary>Storage definition from storage.cfg (type, path, ...).</summary>
+    public Task<StorageConfig> GetStorageConfigAsync(string storage, CancellationToken ct = default)
+        => GetAsync<StorageConfig>($"storage/{Seg(storage)}", ct: ct);
+
+    /// <summary>File name, size and type the node sees at a URL (before download-url).</summary>
+    public Task<UrlMetadata> QueryUrlMetadataAsync(string node, string url, bool verifyCertificates, CancellationToken ct = default)
+        => GetAsync<UrlMetadata>($"nodes/{Seg(node)}/query-url-metadata",
+            [P("url", url), P("verify-certificates", verifyCertificates ? 1 : 0)], ct);
+
+    /// <summary>Lets the node download a file from a URL straight into the storage. Returns the task UPID.</summary>
+    public async Task<string?> DownloadUrlToStorageAsync(string node, string storage, string content, string url, string fileName,
+        bool verifyCertificates, string? checksumAlgorithm = null, string? checksum = null, string? compression = null, CancellationToken ct = default)
+    {
+        var form = new List<KeyValuePair<string, string>>
+        {
+            P("content", content), P("url", url), P("filename", fileName), P("verify-certificates", verifyCertificates ? 1 : 0),
+        };
+        if (!string.IsNullOrWhiteSpace(checksumAlgorithm) && !string.IsNullOrWhiteSpace(checksum))
+        {
+            form.Add(P("checksum-algorithm", checksumAlgorithm));
+            form.Add(P("checksum", checksum.Trim()));
+        }
+        if (!string.IsNullOrWhiteSpace(compression)) form.Add(P("compression", compression));
+        return AsUpid(await PostAsync($"nodes/{Seg(node)}/storage/{Seg(storage)}/download-url", form, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>Uploads an ISO image, container template or import image (VM disk, OVA). Returns the task UPID.</summary>
     public async Task<string?> UploadToStorageAsync(string node, string storage, string content, string fileName, Stream data,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
@@ -677,6 +728,58 @@ public sealed class ProxmoxClient : IDisposable
             query = $"console=kvm&{(preferXterm ? "xtermjs" : "novnc")}=1&vmid={vmid}&vmname={Seg(name ?? "")}&node={Seg(node)}&resize=scale&cmd=";
         }
         return new Uri(WebUri, "?" + query);
+    }
+
+
+    /// <summary>Starts a VNC proxy on the node for a guest console (kind set) or the node shell (kind null).</summary>
+    public async Task<VncProxyInfo> StartVncProxyAsync(string node, GuestKind? kind, int? vmid, CancellationToken ct = default)
+    {
+        var path = kind switch
+        {
+            null => $"nodes/{Seg(node)}/vncshell",
+            GuestKind.Lxc => $"nodes/{Seg(node)}/lxc/{vmid}/vncproxy",
+            _ => $"nodes/{Seg(node)}/qemu/{vmid}/vncproxy",
+        };
+        var args = new List<KeyValuePair<string, string>> { P("websocket", true) };
+        // Older qemu-server versions return a usable VNC password only when asked; newer ones ignore the flag.
+        if (kind == GuestKind.Qemu) args.Add(P("generate-password", true));
+        var data = await PostAsync(path, args, ct).ConfigureAwait(false);
+        var info = FromData<VncProxyInfo>(data) ?? throw new ProxmoxApiException("vncproxy: empty response", null);
+        info.WebSocketPath = (kind switch
+        {
+            null => $"nodes/{Seg(node)}",
+            GuestKind.Lxc => $"nodes/{Seg(node)}/lxc/{vmid}",
+            _ => $"nodes/{Seg(node)}/qemu/{vmid}",
+        }) + $"/vncwebsocket?port={info.Port}&vncticket={Seg(info.Ticket ?? "")}";
+        return info;
+    }
+
+    /// <summary>Opens the binary WebSocket of a VNC proxy started with <see cref="StartVncProxyAsync"/>.</summary>
+    public async Task<System.Net.WebSockets.ClientWebSocket> OpenVncWebSocketAsync(VncProxyInfo info, CancellationToken ct = default)
+    {
+        var ws = new System.Net.WebSockets.ClientWebSocket();
+        ws.Options.AddSubProtocol("binary");
+        ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        ws.Options.RemoteCertificateValidationCallback = ValidateCertificate;
+        ws.Options.SetRequestHeader("User-Agent", "UProx/1.0");
+        if (_apiTokenHeader != null) ws.Options.SetRequestHeader("Authorization", _apiTokenHeader);
+        else if (Ticket != null) ws.Options.SetRequestHeader("Cookie", "PVEAuthCookie=" + Uri.EscapeDataString(Ticket));
+
+        var uri = new UriBuilder(new Uri(WebUri, "api2/json/" + info.WebSocketPath)) { Scheme = "wss" }.Uri;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            await ws.ConnectAsync(uri, timeout.Token).ConfigureAwait(false);
+            return ws;
+        }
+        catch (Exception ex)
+        {
+            ws.Dispose();
+            var rejected = Interlocked.Exchange(ref _lastRejected, null);
+            if (rejected != null) throw new CertificateNotTrustedException(rejected, ex);
+            throw new ProxmoxApiException(CoreText.T("Не удалось открыть соединение консоли: ", "Cannot open the console connection: ") + ex.Message, null, ex);
+        }
     }
 
     #endregion

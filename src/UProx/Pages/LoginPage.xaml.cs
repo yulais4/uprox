@@ -289,6 +289,8 @@ public sealed partial class LoginPage : Page
 
             Session.Current?.Dispose();
             Session.Current = new Session(client, profile) { Version = version };
+            // A PAM user has the same password over SSH; file transfers try it before asking.
+            if (!useToken && profile.Realm == "pam") Session.Current.SshPassword = password;
             ok = true;
             Log.Info($"Connected to {host}:{port} as {client.Username}, PVE {version.Version}");
             App.MainWindow.RefreshConnections();

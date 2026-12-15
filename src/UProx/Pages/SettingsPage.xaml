@@ -38,9 +38,14 @@
                         Minimum="2"
                         SpinButtonPlacementMode="Compact"
                         ValueChanged="Refresh_ValueChanged" />
+                    <RadioButtons x:Name="ConsoleRadios" Header="{l:Tr Ru='Консоль', En='Console'}" SelectionChanged="Console_SelectionChanged">
+                        <RadioButton Content="{l:Tr Ru='Автоматически: веб-консоль Proxmox, если есть WebView2, иначе встроенный VNC', En='Automatic: Proxmox web console if WebView2 is installed, otherwise built-in VNC'}" Tag="auto" />
+                        <RadioButton Content="{l:Tr Ru='Всегда встроенный VNC-клиент (браузер не нужен)', En='Always the built-in VNC client (no browser needed)'}" Tag="vnc" />
+                    </RadioButtons>
+                    <TextBlock x:Name="WebViewStatusText" Margin="0,-8,0,0" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" />
                     <ToggleSwitch
                         x:Name="XtermSwitch"
-                        Header="{l:Tr Ru='Консоль контейнеров через xterm.js (иначе noVNC)', En='Container console via xterm.js (otherwise noVNC)'}"
+                        Header="{l:Tr Ru='Веб-консоль контейнеров через xterm.js (иначе noVNC)', En='Container web console via xterm.js (otherwise noVNC)'}"
                         OffContent="{l:Tr Ru='Выкл.', En='Off'}"
                         OnContent="{l:Tr Ru='Вкл.', En='On'}"
                         Toggled="Xterm_Toggled" />

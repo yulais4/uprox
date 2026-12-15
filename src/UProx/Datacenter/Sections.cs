@@ -301,6 +301,16 @@ public static class Sections
             ["console"] = new[] { ("html5", "noVNC (HTML5)"), ("xtermjs", "xterm.js"), ("vv", "SPICE (remote-viewer)"), ("applet", "Java applet") },
             ["fencing"] = new[] { ("watchdog", "watchdog"), ("hardware", "hardware"), ("both", "both") },
         },
+        Actions =
+        {
+            new TableAction
+            {
+                Text = T("Цвета тегов…", "Tag colors…"),
+                Glyph = "\uE790",
+                NeedsRow = false,
+                Run = ctx => Views.TagStyleDialog.ShowAsync(ctx.XamlRoot),
+            },
+        },
     };
 
     private static OptionsSpec FirewallOptions() => new()
@@ -351,6 +361,7 @@ public static class Sections
         },
         Columns = { Col.F(T("Параметр", "Option"), "label", 280), Col.F(T("Значение", "Value"), "shown"), Col.F(T("Ключ", "Key"), "key", 160) },
         Info = o.Info,
+        Actions = o.Actions,
         Edit = o.ReadOnly ? null : row =>
         {
             var key = J.S(row, "key");

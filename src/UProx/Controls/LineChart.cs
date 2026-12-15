@@ -98,8 +98,8 @@ public sealed class LineChart : UserControl
         return nice * exp;
     }
 
-    private Brush Secondary => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-    private Brush Divider => (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+    // Theme brushes come from styles (Styles/Theme.xaml) so they follow this control's theme.
+    private static Style St(string key) => (Style)Application.Current.Resources[key];
 
     private void Redraw()
     {
@@ -118,8 +118,8 @@ public sealed class LineChart : UserControl
         for (var i = 0; i <= 4; i++)
         {
             var y = TopPad + plotH - plotH * i / 4.0;
-            _canvas.Children.Add(new Line { X1 = LeftPad, X2 = w, Y1 = y, Y2 = y, Stroke = Divider, StrokeThickness = 1 });
-            var label = new TextBlock { Text = _format(_yMax * i / 4.0), FontSize = 11, Foreground = Secondary, Width = LeftPad - 8, TextAlignment = TextAlignment.Right };
+            _canvas.Children.Add(new Line { X1 = LeftPad, X2 = w, Y1 = y, Y2 = y, Style = St("ChartGridLineStyle") });
+            var label = new TextBlock { Text = _format(_yMax * i / 4.0), FontSize = 11, Style = St("SecondaryLabelStyle"), Width = LeftPad - 8, TextAlignment = TextAlignment.Right };
             Canvas.SetLeft(label, 0);
             Canvas.SetTop(label, y - 8);
             _canvas.Children.Add(label);
@@ -128,7 +128,7 @@ public sealed class LineChart : UserControl
         var n = _times.Length;
         if (n < 2)
         {
-            var empty = new TextBlock { Text = L.T("Нет данных", "No data"), Foreground = Secondary };
+            var empty = new TextBlock { Text = L.T("Нет данных", "No data"), Style = St("SecondaryLabelStyle") };
             Canvas.SetLeft(empty, LeftPad + plotW / 2 - 30);
             Canvas.SetTop(empty, TopPad + plotH / 2 - 10);
             _canvas.Children.Add(empty);
@@ -141,7 +141,7 @@ public sealed class LineChart : UserControl
         foreach (var idx in new[] { 0, n / 2, n - 1 })
         {
             var t = DateTimeOffset.FromUnixTimeSeconds(_times[idx]).ToLocalTime().ToString(fmt);
-            var label = new TextBlock { Text = t, FontSize = 11, Foreground = Secondary };
+            var label = new TextBlock { Text = t, FontSize = 11, Style = St("SecondaryLabelStyle") };
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var x = X(idx, n, plotW) - (idx == 0 ? 0 : idx == n - 1 ? label.DesiredSize.Width : label.DesiredSize.Width / 2);
             Canvas.SetLeft(label, x);
@@ -170,7 +170,7 @@ public sealed class LineChart : UserControl
             }
         }
 
-        _cursor.Stroke = Secondary;
+        _cursor.Style ??= St("ChartCursorStyle");
         _cursor.Y1 = TopPad;
         _cursor.Y2 = TopPad + plotH;
         _canvas.Children.Add(_cursor);

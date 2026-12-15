@@ -17,6 +17,7 @@ public sealed partial class NodePage : Page
     private string _node = "";
     private DispatcherQueueTimer? _timer;
     private DateTime _lastRrd = DateTime.MinValue;
+    private DateTime _lastNotes = DateTime.MinValue;
     private bool _loading;
     private string _tab = "summary";
 
@@ -80,6 +81,7 @@ public sealed partial class NodePage : Page
             {
                 case "summary":
                     await LoadStatusAsync();
+                    if (DateTime.Now - _lastNotes > TimeSpan.FromSeconds(60)) await LoadNotesAsync();
                     if (DateTime.Now - _lastRrd > TimeSpan.FromSeconds(60)) await LoadRrdAsync();
                     break;
                 case "services":
@@ -117,6 +119,24 @@ public sealed partial class NodePage : Page
         KernelText.Text = s.KVersion ?? Fmt.Dash;
         PveText.Text = s.PveVersion ?? Fmt.Dash;
         BootText.Text = s.BootInfo is { } b ? (b.Mode == "efi" ? "EFI" : "Legacy BIOS") + (b.SecureBoot ? ", Secure Boot" : "") : Fmt.Dash;
+    }
+
+    private async Task LoadNotesAsync()
+    {
+        _lastNotes = DateTime.Now;
+        NotesPanel.DialogTitle = L.T($"Заметки узла {_node}", $"Notes of node {_node}");
+        NotesPanel.Save = async text => await _session!.Client.PutAsync($"nodes/{Uri.EscapeDataString(_node)}/config", text.Length > 0
+            ? new[] { new KeyValuePair<string, string>("description", text) }
+            : new[] { new KeyValuePair<string, string>("delete", "description") });
+        try
+        {
+            var o = await _session!.Client.GetAsync<System.Text.Json.JsonElement>($"nodes/{Uri.EscapeDataString(_node)}/config");
+            NotesPanel.SetText(UProx.Datacenter.J.S(o, "description"));
+        }
+        catch (Exception ex)
+        {
+            NotesPanel.SetError(Dialogs.Describe(ex));
+        }
     }
 
     private async Task LoadRrdAsync()
@@ -179,7 +199,7 @@ public sealed partial class NodePage : Page
         if (_session is null) return;
         if (_tab == "console")
         {
-            _console ??= new ConsoleTab(() => ResourceActions.NodeShellUri(_node), ResourceActions.NodeShellTitle(_node));
+            _console ??= new ConsoleTab(() => ResourceActions.NodeShellTarget(_node));
             ConsolePanel.Content ??= _console;
             _console.Activate();
         }

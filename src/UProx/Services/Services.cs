@@ -69,6 +69,11 @@ public sealed class ServerProfile
     public string Realm { get; set; } = "pam";
     public string? TokenId { get; set; }
     public string? PinnedFingerprint { get; set; }
+    /// <summary>SSH user for file transfers (SFTP), "root" when not set.</summary>
+    public string? SshUser { get; set; }
+    public int SshPort { get; set; } = 22;
+    /// <summary>Confirmed SSH host keys of the nodes: address -> "SHA256:...".</summary>
+    public Dictionary<string, string> SshHostKeys { get; set; } = new();
     public bool RememberSecret { get; set; }
     public DateTime? LastUsed { get; set; }
 
@@ -87,6 +92,11 @@ public sealed class AppSettings
     public string? LastServerId { get; set; }
     public int RefreshSeconds { get; set; } = 5;
     public bool PreferXtermForLxc { get; set; } = true;
+    /// <summary>"auto" (WebView2 when installed, else built-in VNC) or "vnc".</summary>
+    public string ConsoleMode { get; set; } = "auto";
+    /// <summary>Guest order in the tree: "vmid", "name" or "type".</summary>
+    public string TreeSort { get; set; } = "vmid";
+    public bool TreeSortDescending { get; set; }
     public bool TasksPanelOpen { get; set; } = true;
     public double TreeWidth { get; set; } = 300;
     /// <summary>"system", "ru" or "en".</summary>
@@ -191,6 +201,21 @@ public sealed class Session : IDisposable
     public VersionInfo? Version { get; set; }
     public IReadOnlyList<ClusterResource> Resources { get; private set; } = Array.Empty<ClusterResource>();
 
+    /// <summary>datacenter.cfg tag-style (colours, shape, ordering); default until loaded.</summary>
+    public TagStyle TagStyle { get; private set; } = TagStyle.Default;
+
+    /// <summary>Changes whenever <see cref="TagStyle"/> changes, so views can redraw tags.</summary>
+    public int TagStyleVersion { get; private set; }
+
+    /// <summary>Coloured tags exist since Proxmox VE 7.3; older servers show plain tags.</summary>
+    public bool TagColorsSupported => TagStyle.SupportedBy(Version?.Version);
+
+    public void SetTagStyle(TagStyle style)
+    {
+        TagStyle = style;
+        TagStyleVersion++;
+    }
+
     /// <summary>Raised on the UI thread after every refresh of /cluster/resources.</summary>
     public event EventHandler? ResourcesUpdated;
 
@@ -204,6 +229,9 @@ public sealed class Session : IDisposable
     }
 
     public bool CanUseWebConsole => Client.Mode == AuthMode.Ticket;
+
+    /// <summary>SSH password for file transfers, kept in memory only for this session.</summary>
+    public string? SshPassword { get; set; }
 
     public void PublishResources(IReadOnlyList<ClusterResource> resources)
     {

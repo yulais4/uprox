@@ -174,6 +174,22 @@ public sealed partial class DatacenterPage : Page
         {
             _lastClusterStatus = DateTime.Now;
             _ = LoadClusterStatusAsync();
+            _ = LoadNotesAsync();
+        }
+    }
+
+    private async Task LoadNotesAsync()
+    {
+        if (_session is null) return;
+        NotesPanel.DialogTitle = L.T("Заметки датацентра", "Datacenter notes");
+        NotesPanel.Save = NotesView.SaveAsync;
+        try
+        {
+            NotesPanel.SetText(await NotesView.LoadAsync());
+        }
+        catch (Exception ex)
+        {
+            NotesPanel.SetError(Dialogs.Describe(ex));
         }
     }
 

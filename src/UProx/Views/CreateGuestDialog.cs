@@ -100,7 +100,8 @@ public static class CreateGuestDialog
 {
     private static readonly Regex DnsName = new(@"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$", RegexOptions.Compiled);
 
-    public static async Task ShowAsync(XamlRoot root, GuestKind kind, string? preferredNode = null)
+    /// <param name="preferredVolume">ISO image (VM) or template (CT) to preselect, e.g. "local:iso/debian.iso".</param>
+    public static async Task ShowAsync(XamlRoot root, GuestKind kind, string? preferredNode = null, string? preferredVolume = null)
     {
         var s = Session.Current;
         if (s is null) return;
@@ -156,8 +157,7 @@ public static class CreateGuestDialog
         var agentBox = new CheckBox { Content = "QEMU Guest Agent", IsChecked = true };
         var busBox = FormLayout.Combo(L.T("Шина", "Bus"), new[] { new Opt("scsi", "SCSI"), new Opt("virtio", "VirtIO Block"), new Opt("sata", "SATA"), new Opt("ide", "IDE") }, "scsi");
         var sockets = FormLayout.Number(L.T("Сокеты", "Sockets"), 1, 1, 16);
-        var cpuType = FormLayout.Combo(L.T("Тип процессора", "CPU type"),
-            new[] { "x86-64-v2-AES", "x86-64-v3", "host", "kvm64", "qemu64" }.Select(t => new Opt(t, t)), "x86-64-v2-AES", editable: true);
+        var cpuType = FormLayout.Combo(L.T("Тип процессора", "CPU type"), CpuModels.Builtin(), CpuModels.Default, editable: true);
         var model = FormLayout.Combo(L.T("Модель", "Model"), new[]
         {
             new Opt("virtio", "VirtIO (paravirtualized)"), new Opt("e1000", "Intel E1000"), new Opt("e1000e", "Intel E1000E"),
@@ -243,8 +243,14 @@ public static class CreateGuestDialog
 
                 var disks = await StoragesAsync(qemu ? "images" : "rootdir");
                 FormLayout.SetOptions(diskStorage, disks, disks.Any(d => d.Value == "local-lvm") ? "local-lvm" : null);
-                if (qemu) FormLayout.SetOptions(isoStorage, await StoragesAsync("iso"));
-                else FormLayout.SetOptions(tmplStorage, await StoragesAsync("vztmpl"));
+                var volStorage = preferredVolume?.Split(':')[0];
+                if (qemu) FormLayout.SetOptions(isoStorage, await StoragesAsync("iso"), volStorage);
+                else FormLayout.SetOptions(tmplStorage, await StoragesAsync("vztmpl"), volStorage);
+                if (qemu)
+                {
+                    var current = FormLayout.Value(cpuType);
+                    FormLayout.SetOptions(cpuType, await CpuModels.LoadAsync(s.Client, node), current.Length > 0 ? current : CpuModels.Default);
+                }
                 var bridges = await FormLayout.BridgesAsync(node);
                 FormLayout.SetOptions(bridge, bridges, "vmbr0");
                 error.IsOpen = false;
@@ -274,7 +280,7 @@ public static class CreateGuestDialog
                     ShowError(Dialogs.Describe(ex));
                 }
             }
-            FormLayout.SetOptions(target, list);
+            FormLayout.SetOptions(target, list, preferredVolume);
         }
 
         nodeBox.SelectionChanged += async (_, _) => await LoadNodeAsync();

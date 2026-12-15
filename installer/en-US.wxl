@@ -1,4 +1,5 @@
-<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US" Codepage="1252">
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="en-US" Codepage="1251">
+  <!-- 1251 like ru-RU: the Russian language transform must not change the codepage; English (ASCII) text is the same in it. -->
   <String Id="Description" Value="Proxmox VE management console" />
   <String Id="Downgrade" Value="A newer version of UProx is already installed. Uninstall it first." />
   <String Id="LaunchApp" Value="Launch UProx" />

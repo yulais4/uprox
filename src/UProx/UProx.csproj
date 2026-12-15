@@ -16,8 +16,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\UProx.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>UProx</Product>
     <Description>Панель управления Proxmox VE</Description>
   </PropertyGroup>
@@ -27,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>
@@ -41,10 +43,7 @@
   -->
   <Target Name="UProxPublishPri" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
-      <ResolvedFileToPublish Include="$(OutDir)$(TargetName).pri"
-                             RelativePath="$(TargetName).pri"
-                             CopyToPublishDirectory="PreserveNewest"
-                             Condition="Exists('$(OutDir)$(TargetName).pri') And '@(ResolvedFileToPublish->WithMetadataValue('RelativePath', '$(TargetName).pri'))' == ''" />
+      <ResolvedFileToPublish Include="$(OutDir)$(TargetName).pri" RelativePath="$(TargetName).pri" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(OutDir)$(TargetName).pri') And '@(ResolvedFileToPublish-&gt;WithMetadataValue('RelativePath', '$(TargetName).pri'))' == ''" />
     </ItemGroup>
   </Target>
 

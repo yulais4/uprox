@@ -212,4 +212,5 @@ public sealed class OptionsSpec
     public Dictionary<string, (string Value, string Text)[]> Choices { get; init; } = new();
     public bool ReadOnly { get; init; }
     public string? Info { get; init; }
+    public List<TableAction> Actions { get; init; } = new();
 }

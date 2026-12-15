@@ -17,6 +17,10 @@ public sealed partial class SettingsPage : Page
         Select(ThemeRadios, s.Theme);
         RefreshBox.Value = s.RefreshSeconds;
         XtermSwitch.IsOn = s.PreferXtermForLxc;
+        Select(ConsoleRadios, s.ConsoleMode);
+        WebViewStatusText.Text = Views.ConsoleModes.WebView2Available
+            ? L.T("Microsoft Edge WebView2 Runtime установлен.", "Microsoft Edge WebView2 Runtime is installed.")
+            : L.T("Microsoft Edge WebView2 Runtime не найден: консоль работает через встроенный VNC-клиент.", "Microsoft Edge WebView2 Runtime not found: the console uses the built-in VNC client.");
         VersionText.Text = L.T("Версия ", "Version ") + (typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?")
                            + (AppPaths.IsPortable ? L.T(" · переносная", " · portable") : "");
         DataDirText.Text = AppPaths.DataDir;
@@ -45,6 +49,13 @@ public sealed partial class SettingsPage : Page
     {
         if (!_ready || double.IsNaN(args.NewValue)) return;
         SettingsService.Current.RefreshSeconds = (int)Math.Clamp(args.NewValue, 2, 300);
+        SettingsService.Save();
+    }
+
+    private void Console_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || SelectedTag(ConsoleRadios) is not { } mode) return;
+        SettingsService.Current.ConsoleMode = mode;
         SettingsService.Save();
     }
 
