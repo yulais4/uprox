@@ -20,6 +20,18 @@ public static class ResourceActions
 
     #region Context menu
 
+    /// <summary>Title band at the top of a context menu, as in the web UI ("CT 100"). Not clickable.</summary>
+    public static MenuFlyoutItem MenuHeader(string text) => new()
+    {
+        Text = text,
+        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        Style = (Style)Application.Current.Resources["MenuHeaderItemStyle"],
+        IsHitTestVisible = false,
+        IsTabStop = false,
+        Margin = new Thickness(0, 0, 0, 4),
+    };
+
+    /// <summary>Context menu of a tree item, laid out like the Proxmox VE web UI menu.</summary>
     public static void BuildMenu(IList<MenuFlyoutItemBase> items, ClusterResource r, XamlRoot root)
     {
         MenuFlyoutItem Item(string text, string glyph, Func<Task> action, bool enabled = true)
@@ -29,45 +41,102 @@ public static class ResourceActions
             return mi;
         }
 
-        if (r.IsGuest && r.GuestKind is { } kind && r.VmId is { } vmid && r.Node is { } node)
+        void Header(string text) => items.Add(MenuHeader(text));
+
+        // Migration needs another node; the web UI hides it on a standalone node.
+        var clustered = S.Resources.Count(x => x.Type == "node") > 1;
+
+        if (r.IsGuest && r.GuestKind is { } kind && r.VmId is not null && r.Node is not null)
         {
+            var qemu = kind == GuestKind.Qemu;
+            Header($"{(qemu ? "VM" : "CT")} {r.VmId}");
             if (r.Template)
             {
-                items.Add(Item(L.T("Клонировать…", "Clone…"), "", () => CloneAsync(root, r)));
-                items.Add(new MenuFlyoutSeparator());
-                items.Add(Item(L.T("Удалить…", "Remove…"), "", () => DeleteGuestAsync(root, r)));
+                if (clustered) items.Add(Item(L.T("Мигрировать…", "Migrate…"), "\uE8AB", () => MigrateAsync(root, r)));
+                items.Add(Item(L.T("Клонировать…", "Clone…"), "\uE8C8", () => CloneAsync(root, r)));
                 return;
             }
 
             var running = r.IsRunning;
-            items.Add(Item(L.T("Запустить", "Start"), "", () => GuestActionAsync(root, r, "start"), !running));
-            items.Add(Item(L.T("Выключить", "Shutdown"), "", () => GuestActionAsync(root, r, "shutdown"), running));
-            items.Add(Item(L.T("Перезагрузить", "Reboot"), "", () => GuestActionAsync(root, r, "reboot"), running));
-            items.Add(Item(L.T("Остановить", "Stop"), "", () => GuestActionAsync(root, r, "stop"), running));
-            if (kind == GuestKind.Qemu)
+            var suspended = r.Status is "paused" or "suspended";
+            var stopped = !running && !suspended;
+            if (qemu)
             {
-                items.Add(Item(L.T("Приостановить", "Pause"), "", () => GuestActionAsync(root, r, "suspend"), running));
-                items.Add(Item(L.T("Продолжить", "Resume"), "", () => GuestActionAsync(root, r, "resume"), running));
+                // VM menu of the web UI: Start only when it can start, Pause/Hibernate while running, Resume while paused.
+                if (stopped) items.Add(Item(L.T("Запустить", "Start"), "\uE768", () => GuestActionAsync(root, r, "start")));
+                if (running)
+                {
+                    items.Add(Item(L.T("Приостановить", "Pause"), "\uE769", () => GuestActionAsync(root, r, "suspend")));
+                    items.Add(Item(L.T("Гибернация", "Hibernate"), "\uE896", () => HibernateAsync(root, r)));
+                }
+                if (suspended) items.Add(Item(L.T("Продолжить", "Resume"), "\uE768", () => GuestActionAsync(root, r, "resume")));
             }
+            else items.Add(Item(L.T("Запустить", "Start"), "\uE768", () => GuestActionAsync(root, r, "start"), stopped));
+            items.Add(Item(L.T("Выключить", "Shutdown"), "\uE7E8", () => GuestActionAsync(root, r, "shutdown"), !stopped));
+            items.Add(Item(L.T("Остановить", "Stop"), "\uE71A", () => GuestActionAsync(root, r, "stop"), !stopped));
+            items.Add(Item(L.T("Перезагрузить", "Reboot"), "\uE72C", () => GuestActionAsync(root, r, "reboot"), !stopped));
             items.Add(new MenuFlyoutSeparator());
-            items.Add(Item(L.T("Консоль", "Console"), "", () => { OpenGuestConsole(root, r); return Task.CompletedTask; }));
+            if (clustered) items.Add(Item(L.T("Мигрировать…", "Migrate…"), "\uE8AB", () => MigrateAsync(root, r)));
+            items.Add(Item(L.T("Клонировать…", "Clone…"), "\uE8C8", () => CloneAsync(root, r)));
+            items.Add(Item(L.T("Преобразовать в шаблон", "Convert to template"), "\uE8A5", () => ConvertToTemplateAsync(root, r)));
             items.Add(new MenuFlyoutSeparator());
-            items.Add(Item(L.T("Клонировать…", "Clone…"), "", () => CloneAsync(root, r)));
-            items.Add(Item(L.T("Мигрировать…", "Migrate…"), "", () => MigrateAsync(root, r)));
+            items.Add(Item(L.T("Консоль", "Console"), "\uE756", () => { OpenGuestConsole(root, r); return Task.CompletedTask; }));
         }
         else if (r.Type == "node" && r.Node is { } nodeName)
         {
             var online = r.IsOnline;
-            items.Add(Item("Shell", "", () => { OpenNodeShell(root, nodeName); return Task.CompletedTask; }, online));
-            items.Add(new MenuFlyoutSeparator());
+            Header(L.T($"Узел «{nodeName}»", $"Node '{nodeName}'"));
             items.Add(Item(L.T("Создать VM…", "Create VM…"), "\uE7F4", () => CreateGuestDialog.ShowAsync(root, GuestKind.Qemu, nodeName), online));
-            items.Add(Item(L.T("Создать CT…", "Create CT…"), "\uE7B8", () => CreateGuestDialog.ShowAsync(root, GuestKind.Lxc, nodeName), online));
+            items.Add(Item(L.T("Создать CT…", "Create CT…"), Glyphs.Container, () => CreateGuestDialog.ShowAsync(root, GuestKind.Lxc, nodeName), online));
             items.Add(new MenuFlyoutSeparator());
-            items.Add(Item(L.T("Запустить все VM и CT", "Start all VMs and CTs"), "", () => NodeBulkAsync(root, nodeName, "startall"), online));
-            items.Add(Item(L.T("Остановить все VM и CT", "Stop all VMs and CTs"), "", () => NodeBulkAsync(root, nodeName, "stopall"), online));
+            items.Add(Item(L.T("Массовый запуск", "Bulk start"), "\uE768", () => NodeBulkAsync(root, nodeName, "startall"), online));
+            items.Add(Item(L.T("Массовое выключение", "Bulk shutdown"), "\uE7E8", () => NodeBulkAsync(root, nodeName, "stopall"), online));
             items.Add(new MenuFlyoutSeparator());
-            items.Add(Item(L.T("Перезагрузить узел", "Reboot node"), "", () => NodePowerAsync(root, nodeName, "reboot"), online));
-            items.Add(Item(L.T("Выключить узел", "Shutdown node"), "", () => NodePowerAsync(root, nodeName, "shutdown"), online));
+            items.Add(Item("Shell", "\uE756", () => { OpenNodeShell(root, nodeName); return Task.CompletedTask; }, online));
+            items.Add(new MenuFlyoutSeparator());
+            items.Add(Item(L.T("Перезагрузить узел", "Reboot node"), "\uE72C", () => NodePowerAsync(root, nodeName, "reboot"), online));
+            items.Add(Item(L.T("Выключить узел", "Shutdown node"), "\uE7E8", () => NodePowerAsync(root, nodeName, "shutdown"), online));
+        }
+    }
+
+    public static async Task HibernateAsync(XamlRoot root, ClusterResource r)
+    {
+        if (r.VmId is not { } vmid || r.Node is not { } node) return;
+        if (!await Dialogs.ConfirmAsync(root, L.T("Гибернация", "Hibernate"),
+                L.T($"Сохранить память {GuestTitle(r)} на диск и выключить её? Запуск вернёт её в то же состояние.", $"Save the memory of {GuestTitle(r)} to disk and power it off? Starting it resumes the same state."),
+                L.T("Гибернация", "Hibernate")))
+            return;
+        try
+        {
+            S.NotifyTaskStarted(await S.Client.HibernateAsync(node, vmid));
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(root, L.T("Не удалось выполнить действие", "Action failed"), ex);
+        }
+    }
+
+    public static async Task ConvertToTemplateAsync(XamlRoot root, ClusterResource r)
+    {
+        if (r.GuestKind is not { } kind || r.VmId is not { } vmid || r.Node is not { } node) return;
+        if (!r.IsStopped)
+        {
+            await Dialogs.ConfirmAsync(root, L.T("Преобразовать в шаблон", "Convert to template"),
+                L.T($"Сначала выключите {GuestTitle(r)}: в шаблон превращается только остановленная машина.", $"Shut down {GuestTitle(r)} first: only a stopped guest can become a template."), "OK");
+            return;
+        }
+        if (!await Dialogs.ConfirmAsync(root, L.T("Преобразовать в шаблон?", "Convert to template?"),
+                L.T($"{GuestTitle(r)} станет шаблоном. Запускать шаблон нельзя, только клонировать; обратно в обычную машину его не превратить.",
+                    $"{GuestTitle(r)} becomes a template. A template cannot be started, only cloned, and cannot be turned back into a regular guest."),
+                L.T("Преобразовать", "Convert"), destructive: true))
+            return;
+        try
+        {
+            S.NotifyTaskStarted(await S.Client.ConvertToTemplateAsync(node, kind, vmid));
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(root, L.T("Не удалось преобразовать в шаблон", "Convert to template failed"), ex);
         }
     }
 
@@ -106,22 +175,15 @@ public static class ResourceActions
 
     public static void OpenGuestConsole(XamlRoot root, ClusterResource r)
     {
-        if (r.GuestKind is not { } kind || r.VmId is not { } vmid || r.Node is not { } node) return;
-        if (!EnsureConsoleAvailable(root)) return;
-        ConsoleWindow.Show(S.Client, GuestConsoleUri(r), GuestConsoleTitle(r));
+        if (r.GuestKind is null || r.VmId is null || r.Node is null) return;
+        ConsoleWindow.Show(S, GuestConsoleTarget(r));
     }
 
-    public static Uri GuestConsoleUri(ClusterResource r)
-    {
-        var xterm = r.GuestKind == GuestKind.Lxc && SettingsService.Current.PreferXtermForLxc;
-        return S.Client.GetConsoleUri(r.Node!, r.GuestKind, r.VmId, r.Name, xterm);
-    }
+    public static ConsoleTarget GuestConsoleTarget(ClusterResource r)
+        => new(r.Node!, r.GuestKind, r.VmId, r.Name, $"{GuestTitle(r)} — {L.T("консоль", "console")}");
 
-    public static string GuestConsoleTitle(ClusterResource r) => $"{GuestTitle(r)} — {L.T("консоль", "console")}";
-
-    public static Uri NodeShellUri(string node) => S.Client.GetConsoleUri(node, null, null, null, preferXterm: true);
-
-    public static string NodeShellTitle(string node) => L.T($"Узел {node} — Shell", $"Node {node} — Shell");
+    public static ConsoleTarget NodeShellTarget(string node)
+        => new(node, null, null, null, L.T($"Узел {node} — Shell", $"Node {node} — Shell"));
 
     public static async Task CloneAsync(XamlRoot root, ClusterResource r)
     {
@@ -258,8 +320,7 @@ public static class ResourceActions
 
     public static void OpenNodeShell(XamlRoot root, string node)
     {
-        if (!EnsureConsoleAvailable(root)) return;
-        ConsoleWindow.Show(S.Client, NodeShellUri(node), NodeShellTitle(node));
+        ConsoleWindow.Show(S, NodeShellTarget(node));
     }
 
     public static async Task NodePowerAsync(XamlRoot root, string node, string command)
@@ -295,12 +356,4 @@ public static class ResourceActions
     }
 
     #endregion
-
-    private static bool EnsureConsoleAvailable(XamlRoot root)
-    {
-        if (S.CanUseWebConsole) return true;
-        _ = Dialogs.ConfirmAsync(root, L.T("Консоль недоступна", "Console unavailable"),
-            L.T("Встроенная консоль Proxmox работает только при входе по паролю: API-токен не даёт доступа к веб-консоли. Выйдите и войдите по паролю.", "The embedded Proxmox console requires a password login: an API token gives no access to the web console. Log out and sign in with a password."), "OK");
-        return false;
-    }
 }

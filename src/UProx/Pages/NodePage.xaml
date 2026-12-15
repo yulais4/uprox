@@ -126,6 +126,8 @@
                     </Border>
                 </Grid>
 
+                <controls:NotesCard x:Name="NotesPanel" />
+
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Графики', En='Charts'}" />
                     <ComboBox x:Name="TimeframeBox" MinWidth="160" SelectionChanged="Timeframe_SelectionChanged" />

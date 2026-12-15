@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using UProx.Core;
+using UProx.Core.Models;
 using UProx.Localization;
 using UProx.Services;
 
@@ -12,7 +13,7 @@ namespace UProx.Views;
 /// Proxmox's own noVNC / xterm.js console page in WebView2.
 /// The session ticket is passed as the PVEAuthCookie cookie, so no second login is needed.
 /// </summary>
-public sealed class ConsoleView : UserControl
+public sealed class WebConsoleView : UserControl, IConsoleSurface
 {
     private readonly WebView2 _web = new();
     private readonly ProgressRing _ring = new() { IsActive = true, Width = 40, Height = 40 };
@@ -25,7 +26,7 @@ public sealed class ConsoleView : UserControl
     /// <summary>Title reported by the console page.</summary>
     public event EventHandler<string>? TitleChanged;
 
-    public ConsoleView(ProxmoxClient client, Uri uri)
+    public WebConsoleView(ProxmoxClient client, Uri uri)
     {
         _client = client;
         Uri = uri;
@@ -137,16 +138,118 @@ public sealed class ConsoleView : UserControl
     }
 }
 
+/// <summary>What a console connects to: a guest (Kind set) or a node shell.</summary>
+public sealed record ConsoleTarget(string Node, GuestKind? Kind, int? VmId, string? Name, string Title)
+{
+    public Uri WebUri(ProxmoxClient client)
+        => client.GetConsoleUri(Node, Kind, VmId, Name, Kind is null || (Kind == GuestKind.Lxc && SettingsService.Current.PreferXtermForLxc));
+}
+
+public interface IConsoleSurface
+{
+    event EventHandler<string>? TitleChanged;
+    void Close();
+}
+
+/// <summary>Chooses between the WebView2 console (noVNC/xterm.js page) and the built-in VNC client.</summary>
+public static class ConsoleModes
+{
+    private static bool? _webView2;
+
+    /// <summary>True when the Microsoft Edge WebView2 Runtime is installed.</summary>
+    public static bool WebView2Available
+    {
+        get
+        {
+            if (_webView2 is { } known) return known;
+            try
+            {
+                _webView2 = !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString());
+            }
+            catch (Exception)
+            {
+                _webView2 = false;
+            }
+            return _webView2.Value;
+        }
+    }
+
+    /// <summary>True: use WebView2; false: use the built-in VNC client.</summary>
+    public static bool UseWebView(Session session)
+    {
+        if (!WebView2Available || !session.CanUseWebConsole) return false;
+        return SettingsService.Current.ConsoleMode != "vnc";
+    }
+}
+
+/// <summary>Console content with its own toolbar for VNC actions. Picks the console kind on creation.</summary>
+public sealed class ConsoleView : UserControl
+{
+    private readonly IConsoleSurface _surface;
+
+    public event EventHandler<string>? TitleChanged;
+
+    public ConsoleView(Session session, ConsoleTarget target)
+    {
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        UIElement content;
+        if (ConsoleModes.UseWebView(session))
+        {
+            var web = new WebConsoleView(session.Client, target.WebUri(session.Client));
+            _surface = web;
+            content = web;
+        }
+        else
+        {
+            var vnc = new VncConsoleView(session.Client, target);
+            _surface = vnc;
+            content = vnc;
+
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(4) };
+            var cad = new Button { Content = "Ctrl+Alt+Del", Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
+            cad.Click += (_, _) => vnc.SendCtrlAltDel();
+            var paste = new Button { Content = ConsoleTab.Icon("\uE77F", L.T("Ввести текст из буфера обмена", "Type text from the clipboard")), Style = cad.Style };
+            paste.Click += async (_, _) =>
+            {
+                var data = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+                if (data.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
+                    vnc.TypeText(await data.GetTextAsync());
+            };
+            bar.Children.Add(cad);
+            bar.Children.Add(paste);
+            bar.Children.Add(new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Opacity = 0.7,
+                Text = L.T("Встроенный VNC-клиент (без браузера)", "Built-in VNC client (no browser)"),
+            });
+            root.Children.Add(bar);
+        }
+        _surface.TitleChanged += (s, t) => TitleChanged?.Invoke(this, t);
+        Grid.SetRow((FrameworkElement)content, 1);
+        root.Children.Add(content);
+        Content = root;
+    }
+
+    public void Close() => _surface.Close();
+}
+
 /// <summary>Console in a separate window.</summary>
 public sealed class ConsoleWindow : Window
 {
     private static readonly List<ConsoleWindow> Open = new();
     private readonly ConsoleView _view;
+    private readonly ConsoleTarget _target;
 
-    private ConsoleWindow(ProxmoxClient client, Uri uri, string title)
+    private ConsoleWindow(Session session, ConsoleTarget target)
     {
-        Title = title;
-        _view = new ConsoleView(client, uri);
+        _target = target;
+        Title = target.Title;
+        _view = new ConsoleView(session, target);
         _view.TitleChanged += (_, t) => Title = t;
         Content = _view;
         // Follow the app theme, not only the system one.
@@ -163,15 +266,15 @@ public sealed class ConsoleWindow : Window
         };
     }
 
-    public static void Show(ProxmoxClient client, Uri uri, string title)
+    public static void Show(Session session, ConsoleTarget target)
     {
-        var existing = Open.FirstOrDefault(w => w._view.Uri == uri);
+        var existing = Open.FirstOrDefault(w => w._target == target);
         if (existing != null)
         {
             existing.Activate();
             return;
         }
-        var window = new ConsoleWindow(client, uri, title);
+        var window = new ConsoleWindow(session, target);
         Open.Add(window);
         window.Activate();
     }
@@ -180,20 +283,18 @@ public sealed class ConsoleWindow : Window
 /// <summary>"Console" tab content: the embedded console plus a toolbar (reload / open in a window).</summary>
 public sealed class ConsoleTab : UserControl
 {
-    private readonly Func<Uri> _uri;
-    private readonly string _title;
+    private readonly Func<ConsoleTarget> _target;
     private readonly Grid _host = new();
     private ConsoleView? _view;
 
-    public ConsoleTab(Func<Uri> uri, string title)
+    public ConsoleTab(Func<ConsoleTarget> target)
     {
-        _uri = uri;
-        _title = title;
+        _target = target;
 
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
-        var reload = new Button { Content = Icon("", L.T("Переподключить", "Reconnect")) };
+        var reload = new Button { Content = Icon("\uE72C", L.T("Переподключить", "Reconnect")) };
         reload.Click += (_, _) => Restart();
-        var popout = new Button { Content = Icon("", L.T("Открыть в отдельном окне", "Open in a separate window")) };
+        var popout = new Button { Content = Icon("\uE8A7", L.T("Открыть в отдельном окне", "Open in a separate window")) };
         popout.Click += (_, _) => PopOut();
         bar.Children.Add(reload);
         bar.Children.Add(popout);
@@ -202,29 +303,13 @@ public sealed class ConsoleTab : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(bar);
-        var frame = new Border { Child = _host, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
-        frame.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        var frame = new Border { Child = _host, CornerRadius = new CornerRadius(8), Style = (Style)Application.Current.Resources["CardFrameStyle"] };
         Grid.SetRow(frame, 1);
         root.Children.Add(frame);
         Content = root;
-
-        if (Session.Current is not { } s || !s.CanUseWebConsole)
-        {
-            _host.Children.Add(new InfoBar
-            {
-                IsOpen = true,
-                IsClosable = false,
-                Severity = InfoBarSeverity.Warning,
-                Title = L.T("Консоль недоступна", "Console unavailable"),
-                Message = L.T("Встроенная консоль работает только при входе по паролю: для API-токена Proxmox не выдаёт билет для noVNC/xterm.js.",
-                    "The embedded console needs a password login: Proxmox does not issue a noVNC/xterm.js ticket for API tokens."),
-                Margin = new Thickness(16),
-            });
-            reload.IsEnabled = popout.IsEnabled = false;
-        }
     }
 
-    private static StackPanel Icon(string glyph, string text)
+    internal static StackPanel Icon(string glyph, string text)
     {
         var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         sp.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14 });
@@ -235,14 +320,14 @@ public sealed class ConsoleTab : UserControl
     /// <summary>Connects on first display.</summary>
     public void Activate()
     {
-        if (_view is null && Session.Current is { CanUseWebConsole: true }) Restart();
+        if (_view is null) Restart();
     }
 
     private void Restart()
     {
         if (Session.Current is not { } s) return;
         Shutdown();
-        _view = new ConsoleView(s.Client, _uri());
+        _view = new ConsoleView(s, _target());
         _host.Children.Add(_view);
     }
 
@@ -250,7 +335,7 @@ public sealed class ConsoleTab : UserControl
     {
         if (Session.Current is not { } s) return;
         Shutdown();
-        ConsoleWindow.Show(s.Client, _uri(), _title);
+        ConsoleWindow.Show(s, _target());
     }
 
     /// <summary>Disconnects (the tab connects again when shown).</summary>

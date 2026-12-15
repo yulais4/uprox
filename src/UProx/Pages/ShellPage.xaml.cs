@@ -65,6 +65,7 @@ public sealed partial class ShellPage : Page
         App.MainWindow.SetSubtitle(profile.DisplayName);
 
         TreeColumn.Width = new GridLength(Math.Clamp(SettingsService.Current.TreeWidth, 200, 640));
+        ShowSortSelection();
         SetTasksPanel(SettingsService.Current.TasksPanelOpen);
 
         S.TaskStarted += OnTaskStarted;
@@ -84,6 +85,7 @@ public sealed partial class ShellPage : Page
         }
 
         _ = LoadClusterNameAsync();
+        await ReloadTagStyleAsync();
         await RefreshAsync();
         SelectResource(ResourceItem.DatacenterId);
     }
@@ -115,6 +117,34 @@ public sealed partial class ShellPage : Page
         {
             Log.Info("cluster/status: " + ex.Message);
         }
+    }
+
+    /// <summary>Reads datacenter.cfg tag-style (tag colours and shape) and redraws the tags.</summary>
+    public async Task ReloadTagStyleAsync()
+    {
+        try
+        {
+            var options = await S.Client.GetAsync<System.Text.Json.JsonElement>("cluster/options");
+            var value = options.ValueKind == System.Text.Json.JsonValueKind.Object && options.TryGetProperty("tag-style", out var ts)
+                ? ProxmoxStyle(ts)
+                : null;
+            S.SetTagStyle(TagStyle.Parse(value));
+        }
+        catch (Exception ex)
+        {
+            // Users without Sys.Audit cannot read cluster options: automatic colours still work.
+            Log.Info("cluster/options: " + ex.Message);
+            S.SetTagStyle(TagStyle.Default);
+        }
+        if (_active) UpdateTree();
+    }
+
+    /// <summary>tag-style comes as a property string, or as an object from some API versions.</summary>
+    private static string? ProxmoxStyle(System.Text.Json.JsonElement e)
+    {
+        if (e.ValueKind == System.Text.Json.JsonValueKind.String) return e.GetString();
+        if (e.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+        return string.Join(',', e.EnumerateObject().Select(p => $"{p.Name}={(p.Value.ValueKind == System.Text.Json.JsonValueKind.String ? p.Value.GetString() : p.Value.GetRawText())}"));
     }
 
     private async Task RenewTicketAsync()
@@ -207,7 +237,7 @@ public sealed partial class ShellPage : Page
             var nodeItem = ResourceItem.FromResource(node);
             var nodeMatches = !filtering || nodeItem.Matches(_filter);
 
-            foreach (var g in resources.Where(r => r.IsGuest && r.Node == node.Node).OrderBy(r => r.VmId))
+            foreach (var g in SortGuests(resources.Where(r => r.IsGuest && r.Node == node.Node)))
             {
                 var item = ResourceItem.FromResource(g);
                 if (nodeMatches || item.Matches(_filter)) nodeItem.Children.Add(item);
@@ -222,6 +252,40 @@ public sealed partial class ShellPage : Page
         }
 
         SyncLevel(_datacenter.Children, desired, filtering);
+    }
+
+    /// <summary>Guest order in the tree: by VMID, name or type (VMs, containers, then templates).</summary>
+    private static IEnumerable<ClusterResource> SortGuests(IEnumerable<ClusterResource> guests)
+    {
+        var s = SettingsService.Current;
+        IOrderedEnumerable<ClusterResource> sorted = s.TreeSort switch
+        {
+            "name" => guests.OrderBy(g => string.IsNullOrEmpty(g.Name) ? 1 : 0)
+                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase),
+            "type" => guests.OrderBy(g => g.Template ? 2 : g.Type == "qemu" ? 0 : 1),
+            _ => guests.OrderBy(g => 0),
+        };
+        sorted = sorted.ThenBy(g => g.VmId);
+        return s.TreeSortDescending ? sorted.Reverse() : sorted;
+    }
+
+    private void ShowSortSelection()
+    {
+        var mode = SettingsService.Current.TreeSort;
+        SortVmid.IsChecked = mode is not ("name" or "type");
+        SortName.IsChecked = mode == "name";
+        SortType.IsChecked = mode == "type";
+        SortDescending.IsChecked = SettingsService.Current.TreeSortDescending;
+    }
+
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        var s = SettingsService.Current;
+        if (sender is RadioMenuFlyoutItem { Tag: string mode }) s.TreeSort = mode;
+        s.TreeSortDescending = SortDescending.IsChecked;
+        SettingsService.Save();
+        ShowSortSelection();
+        UpdateTree();
     }
 
     private static void SyncLevel(ObservableCollection<ResourceItem> target, IReadOnlyList<ResourceItem> desired, bool expand)

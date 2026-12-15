@@ -8,21 +8,29 @@ plausible sample data (one node "pve", two VMs, one container, two storages).
 Not a Proxmox emulator: actions just create fake finished tasks.
 """
 import argparse
+import base64
+import hashlib
 import json
+import os
+import struct
+import subprocess
+import threading
 import math
 import random
+import re
 import ssl
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 START = int(time.time())
+PVE_VERSION = "9.1.2"
 TICKET = "PVE:root@pam:6ADA0000::mockticket"
 CSRF = "6ADA0000:mockcsrf"
 
 guests = {
     100: {"type": "qemu", "name": "web01", "status": "running", "maxmem": 4 << 30, "maxdisk": 32 << 30, "cpus": 2, "tags": "prod;web"},
-    101: {"type": "qemu", "name": "win11", "status": "stopped", "maxmem": 8 << 30, "maxdisk": 64 << 30, "cpus": 4, "tags": ""},
+    101: {"type": "qemu", "name": "win11", "status": "stopped", "maxmem": 8 << 30, "maxdisk": 64 << 30, "cpus": 4, "tags": "test;windows"},
     200: {"type": "lxc", "name": "dns", "status": "running", "maxmem": 512 << 20, "maxdisk": 8 << 30, "cpus": 1, "tags": "infra"},
 }
 snapshots = {100: [{"name": "before_update", "description": "Before the nginx upgrade", "snaptime": START - 86400, "vmstate": 0}]}
@@ -69,7 +77,7 @@ def resources():
                     "maxmem": g["maxmem"], "disk": g["maxdisk"] // 4 if g["type"] == "lxc" else 0, "maxdisk": g["maxdisk"],
                     "uptime": int(t) - START + 3600 if run else 0, "template": 0, "tags": g["tags"]})
     out.append({"id": "storage/pve/local", "type": "storage", "node": "pve", "storage": "local", "status": "available",
-                "plugintype": "dir", "content": "iso,vztmpl,backup", "disk": 12 << 30, "maxdisk": 100 << 30, "shared": 0})
+                "plugintype": "dir", "content": "iso,vztmpl,backup,import", "disk": 12 << 30, "maxdisk": 100 << 30, "shared": 0})
     out.append({"id": "storage/pve/local-lvm", "type": "storage", "node": "pve", "storage": "local-lvm", "status": "available",
                 "plugintype": "lvmthin", "content": "images,rootdir", "disk": 40 << 30, "maxdisk": 350 << 30, "shared": 0})
     return out
@@ -92,10 +100,11 @@ def rrd(kind):
     return pts
 
 # ---- Datacenter collections (in-memory CRUD) ----
-options = {"keyboard": "en-us", "console": "html5", "description": "Homelab cluster.\nBackups: every night at 21:00 to local."}
+node_config = {"description": "## pve\n\n- **CPU:** Ryzen 7 5800X\n- **RAM:** 32 GiB\n- [ ] replace the NVMe\n- [x] update BIOS\n\n| Disk | Size |\n|------|-----:|\n| nvme0 | 1 TB |\n| sda | 4 TB |\n\nDocs: https://pve.proxmox.com/wiki/"}
+options = {"keyboard": "en-us", "console": "html5", "tag-style": "color-map=prod:D93025:FFFFFF,shape=full", "description": "Homelab cluster.\nBackups: every night at 21:00 to local."}
 fw_options = {"enable": 0, "policy_in": "DROP", "policy_out": "ACCEPT"}
 COLL = {
-    "storage": ("storage", [{"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl,backup"},
+    "storage": ("storage", [{"storage": "local", "type": "dir", "path": "/var/lib/vz", "content": "iso,vztmpl,backup,import"},
                             {"storage": "local-lvm", "type": "lvmthin", "vgname": "pve", "thinpool": "data", "content": "images,rootdir"}]),
     "cluster/backup": ("id", [{"id": "backup-1a2b", "type": "vzdump", "schedule": "21:00", "storage": "local", "all": 1, "mode": "snapshot",
                                "compress": "zstd", "enabled": 1, "next-run": 0, "comment": "nightly"}]),
@@ -164,6 +173,170 @@ def coll_route(m, p, f):
     return False, None, 0, None
 
 
+# ---------------------------------------------------------------- VNC console (vncproxy + vncwebsocket)
+
+downloads = {}  # upid -> (start, length, url, path) of simulated download-url tasks
+DOWNLOAD_SECONDS = 15
+FILES = None  # directory that stands for the node's root file system (shared with the SFTP mock)
+upload_events = []
+VNC_PASSWORD = "mockvnc1"
+vnc_events = []  # keys and pointer events received, for tests (GET mock/vnc)
+
+
+def _des_vnc(challenge, password):
+    """VNC auth response via the openssl CLI (Python has no DES); None when openssl is missing."""
+    key = bytes(int(f"{b:08b}"[::-1], 2) for b in password.encode("latin-1")[:8].ljust(8, b"\0"))
+    try:
+        out = subprocess.run(["openssl", "enc", "-des-ecb", "-K", key.hex(), "-nopad", "-provider", "legacy", "-provider", "default"],
+                             input=challenge, capture_output=True, timeout=10)
+        return out.stdout if out.returncode == 0 and len(out.stdout) == 16 else None
+    except OSError:
+        return None
+
+
+class WS:
+    """Server side of a WebSocket on top of the HTTP handler's raw streams."""
+
+    def __init__(self, rfile, wfile):
+        self.r, self.w, self.buf = rfile, wfile, b""
+        self.lock = threading.Lock()
+
+    def _frame(self):
+        b0, b1 = self.r.read(2)
+        op, ln = b0 & 15, b1 & 127
+        if ln == 126:
+            ln = struct.unpack(">H", self.r.read(2))[0]
+        elif ln == 127:
+            ln = struct.unpack(">Q", self.r.read(8))[0]
+        mask = self.r.read(4) if b1 & 128 else b"\0\0\0\0"
+        data = bytes(c ^ mask[i % 4] for i, c in enumerate(self.r.read(ln)))
+        if op == 8:
+            raise EOFError
+        return data if op in (0, 2) else b""
+
+    def read(self, n):
+        while len(self.buf) < n:
+            self.buf += self._frame()
+        d, self.buf = self.buf[:n], self.buf[n:]
+        return d
+
+    def send(self, data):
+        n = len(data)
+        hdr = bytes([0x82]) + (bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n) if n < 65536 else bytes([127]) + struct.pack(">Q", n))
+        with self.lock:
+            self.w.write(hdr + data)
+            self.w.flush()
+
+
+def _raw_rect(x, y, w, h, px):
+    return struct.pack(">HHHHi", x, y, w, h, 0) + px
+
+
+def _screen(w, h, title):
+    """Dark 'console' with a blue title bar and a few grey text-like lines (BGRX)."""
+    row_bg = bytes([0x20, 0x1c, 0x1a, 0]) * w
+    rows = []
+    for y in range(h):
+        if y < 28:
+            rows.append(bytes([0x90, 0x50, 0x20, 0]) * w)
+        elif 40 <= y < 400 and y % 24 < 12:
+            ln = (y // 24 * 7919) % (w - 120) + 60
+            rows.append(bytes([0xc0, 0xc0, 0xc0, 0]) * ln + row_bg[ln * 4:])
+        else:
+            rows.append(row_bg)
+    return b"".join(rows)
+
+
+def serve_vnc(handler, kind, vid):
+    key = handler.headers.get("Sec-WebSocket-Key", "")
+    accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+    handler.send_response(101, "Switching Protocols")
+    handler.send_header("Upgrade", "websocket")
+    handler.send_header("Connection", "Upgrade")
+    handler.send_header("Sec-WebSocket-Accept", accept)
+    if "binary" in (handler.headers.get("Sec-WebSocket-Protocol") or ""):
+        handler.send_header("Sec-WebSocket-Protocol", "binary")
+    handler.end_headers()
+    handler.wfile.flush()
+    handler.close_connection = True
+    ws = WS(handler.rfile, handler.wfile)
+    try:
+        ws.send(b"RFB 003.008\n")
+        ws.read(12)
+        if kind == "qemu":  # qemu: classic VNC password auth
+            ws.send(bytes([1, 2]))
+            ws.read(1)
+            ch = os.urandom(16)
+            ws.send(ch)
+            resp = ws.read(16)
+            want = _des_vnc(ch, VNC_PASSWORD)
+            ok = want is None or resp == want
+        else:  # vncterm: VeNCrypt Plain without TLS
+            ws.send(bytes([1, 19]))
+            ws.read(1)
+            ws.send(bytes([0, 2]))
+            ws.read(2)
+            ws.send(bytes([0, 1]) + struct.pack(">I", 256))
+            ws.read(4)
+            ul, pl = struct.unpack(">II", ws.read(8))
+            ws.read(ul)
+            ok = ws.read(pl).decode() == VNC_PASSWORD
+        if not ok:
+            msg = b"Authentication failed"
+            ws.send(struct.pack(">II", 1, len(msg)) + msg)
+            return
+        ws.send(struct.pack(">I", 0))
+        ws.read(1)
+        w, h = (1024, 768) if kind == "qemu" else (720, 400)
+        name = (f"VM {vid}" if kind == "qemu" else f"CT {vid}" if kind == "lxc" else "pve shell").encode()
+        pf = struct.pack(">BBBBHHHBBB3x", 32, 24, 0, 1, 255, 255, 255, 16, 8, 0)
+        ws.send(struct.pack(">HH", w, h) + pf + struct.pack(">I", len(name)) + name)
+        screen = _screen(w, h, name)
+        cursor = [0]
+        pending = []
+        while True:
+            t = ws.read(1)[0]
+            if t == 0:
+                ws.read(19)
+            elif t == 2:
+                ws.read(1)
+                n = struct.unpack(">H", ws.read(2))[0]
+                encs = struct.unpack(">%di" % n, ws.read(4 * n))
+                vnc_events.append({"encodings": list(encs)})
+            elif t == 3:
+                inc, x, y, rw, rh = struct.unpack(">BHHHH", ws.read(9))
+                if not inc:
+                    ws.send(bytes([0, 0]) + struct.pack(">H", 1) + _raw_rect(0, 0, w, h, screen))
+                elif pending:
+                    rects, pending[:] = list(pending), []
+                    ws.send(bytes([0, 0]) + struct.pack(">H", len(rects)) + b"".join(rects))
+                else:
+                    time.sleep(0.05)
+                    # Hextile rect with only a background colour: a blinking cursor block
+                    on = int(time.time() * 2) % 2
+                    color = bytes([0xe0, 0xe0, 0xe0, 0]) if on else bytes([0x20, 0x1c, 0x1a, 0])
+                    cx = 60 + (cursor[0] % 60) * 10
+                    ws.send(bytes([0, 0]) + struct.pack(">H", 1) + struct.pack(">HHHHi", cx, 420, 8, 14, 5) + bytes([2]) + color)
+            elif t == 4:
+                down, ks = struct.unpack(">B2xI", ws.read(7))
+                vnc_events.append({"key": ks, "down": down})
+                if down:
+                    cursor[0] += 1
+                    cx = 60 + ((cursor[0] - 1) % 60) * 10
+                    pending.append(_raw_rect(cx, 420, 8, 14, bytes([0x40, 0xd0, 0x60, 0]) * (8 * 14)))
+            elif t == 5:
+                mask, x, y = struct.unpack(">BHH", ws.read(5))
+                if mask:
+                    vnc_events.append({"pointer": [x, y], "buttons": mask})
+            elif t == 6:
+                ws.read(3)
+                ws.read(struct.unpack(">I", ws.read(4))[0])
+            else:
+                return
+    except (EOFError, ConnectionError, OSError, ValueError):
+        return
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -180,6 +353,33 @@ class H(BaseHTTPRequestHandler):
 
     def authed(self):
         return "PVEAuthCookie=" in (self.headers.get("Cookie") or "") or (self.headers.get("Authorization") or "").startswith("PVEAPIToken=")
+
+    def upload(self, storage):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n)
+        boundary = self.headers.get("Content-Type", "").split("boundary=")[-1].strip('"').encode()
+        fields, filename, data = {}, None, b""
+        for part in body.split(b"--" + boundary):
+            head, _, val = part.partition(b"\r\n\r\n")
+            if not val:
+                continue
+            val = val[:-2] if val.endswith(b"\r\n") else val
+            name = re.search(rb'name="?([^";\r\n]+)', head)
+            fn = re.search(rb'filename="?([^";\r\n]+)', head)
+            if fn:
+                filename, data = fn.group(1).decode(), val
+            elif name:
+                fields[name.group(1).decode()] = val.decode()
+        content = fields.get("content")
+        rel = {"iso": "template/iso", "vztmpl": "template/cache", "import": "import"}.get(content)
+        if rel is None or not filename:
+            return self.send(None, 400, "bad upload")
+        if FILES:
+            os.makedirs(os.path.join(FILES, "var/lib/vz", rel), exist_ok=True)
+            with open(os.path.join(FILES, "var/lib/vz", rel, filename), "wb") as fh:
+                fh.write(data)
+        upload_events.append({"op": "upload", "content": content, "filename": filename, "size": len(data)})
+        return self.send(add_task("imgcopy", storage))
 
     def form(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -199,6 +399,8 @@ class H(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         p = p[len("/api2/json/"):].strip("/")
+        if m == "POST" and p.startswith("nodes/pve/storage/") and p.endswith("/upload"):
+            return self.upload(p.split("/")[3])
         f = self.form() if m in ("POST", "PUT") else {}
 
         if p == "access/domains":
@@ -214,7 +416,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(None, 401, "Permission denied - invalid csrf token")
 
         if p == "version":
-            return self.send({"version": "9.1.2", "release": "9.1", "repoid": "3cd4a1b5e8f0a2c1"})
+            return self.send({"version": PVE_VERSION, "release": PVE_VERSION.rsplit(".", 1)[0], "repoid": "3cd4a1b5e8f0a2c1"})
         if p == "cluster/resources":
             res = resources()
             if q.get("type") == "sdn":
@@ -262,6 +464,28 @@ class H(BaseHTTPRequestHandler):
             return self.send(add_task("qmcreate" if typ == "qemu" else "vzcreate", vid))
         if p == "mock/created":
             return self.send(created)
+        if p == "mock/vnc":
+            return self.send(vnc_events)
+        if (p.endswith("/vncproxy") or p == "nodes/pve/vncshell") and m == "POST":
+            kind = "shell" if p.endswith("vncshell") else p.split("/")[2]
+            vid = "" if kind == "shell" else p.split("/")[3]
+            return self.send({"port": "5900", "user": "root@pam", "cert": "", "password": VNC_PASSWORD,
+                              "ticket": f"{VNC_PASSWORD}:PVEVNC:6ADA0000::mock", "upid": add_task("vncproxy" if kind != "shell" else "vncshell", vid or "pve")})
+        if p.endswith("/vncwebsocket") and m == "GET":
+            if q.get("port") != "5900" or not q.get("vncticket", "").startswith(VNC_PASSWORD + ":"):
+                return self.send(None, 401, "invalid vnc ticket")
+            kind = "shell" if p == "nodes/pve/vncwebsocket" else p.split("/")[2]
+            return serve_vnc(self, kind, p.split("/")[3] if kind != "shell" else "")
+        if p == "nodes/pve/vzdump/extractconfig":
+            vol = q.get("volume", "")
+            if "qemu" in vol:
+                return self.send("boot: order=scsi0;net0\ncores: 2\nmemory: 4096\nname: web01\nnet0: virtio=BC:24:11:00:00:01,bridge=vmbr0\nostype: l26\nscsi0: local-lvm:vm-100-disk-0,size=32G\n#qmdump#map:scsi0:drive-scsi0:local-lvm:raw:\n")
+            return self.send("arch: amd64\ncores: 1\nhostname: dns\nmemory: 512\nnet0: name=eth0,bridge=vmbr0,ip=dhcp\nostype: debian\nrootfs: local-lvm:vm-200-disk-0,size=8G\n")
+        if p == "nodes/pve/query-url-metadata":
+            fn = urllib.parse.urlparse(q.get("url", "")).path.rsplit("/", 1)[-1]
+            return self.send({"filename": fn, "size": 663748608, "mimetype": "application/x-iso9660-image"})
+        if p == "mock/uploads":
+            return self.send(upload_events)
         if p.startswith("nodes/pve/storage/"):
             parts = p.split("/")
             st = parts[3]
@@ -269,6 +493,29 @@ class H(BaseHTTPRequestHandler):
                 return self.send({"type": "dir", "content": "iso,backup", "total": 100 << 30, "used": 12 << 30, "avail": 88 << 30, "active": 1, "enabled": 1})
             if len(parts) == 5 and parts[4] == "rrddata":
                 return self.send(rrd("storage"))
+            if len(parts) == 5 and parts[4] == "download-url" and m == "POST":
+                rel = {"iso": "template/iso", "vztmpl": "template/cache", "import": "import"}[f["content"]]
+                if FILES:
+                    os.makedirs(os.path.join(FILES, "var/lib/vz", rel), exist_ok=True)
+                    with open(os.path.join(FILES, "var/lib/vz", rel, f["filename"]), "wb") as fh:
+                        fh.write(os.urandom(1 << 20))
+                upload_events.append({"op": "download-url", **f})
+                upid = add_task("download", st)
+                downloads[upid] = (time.time(), 663748608, f["url"], f"/var/lib/vz/{rel}/{f['filename']}")
+                return self.send(upid)
+            if len(parts) >= 6 and parts[4] == "content" and m == "PUT":
+                upload_events.append({"op": "update-volume", "volume": "/".join(parts[5:]), **f})
+                return self.send(None)
+            if len(parts) >= 6 and parts[4] == "content" and m == "GET":
+                volid = "/".join(parts[5:])
+                store, _, name = volid.partition(":")
+                kind, _, fname = name.partition("/")
+                if store == "local-lvm":
+                    return self.send({"path": "/dev/pve/" + name, "format": "raw", "size": 32 << 30})
+                rel = {"iso": "template/iso", "vztmpl": "template/cache", "backup": "dump", "import": "import"}.get(kind)
+                if rel is None:
+                    return self.send(None, 400, "bad volume")
+                return self.send({"path": f"/var/lib/vz/{rel}/{fname}", "format": fname.rsplit(".", 1)[-1], "size": 1})
             if len(parts) >= 5 and parts[4] == "content":
                 if m == "DELETE":
                     return self.send(add_task("imgdel", st))
@@ -278,6 +525,18 @@ class H(BaseHTTPRequestHandler):
                              {"volid": "local:vztmpl/debian-13-standard_13.1-1_amd64.tar.zst", "content": "vztmpl", "format": "tzst", "size": 130000000, "ctime": START - 88888},
                              {"volid": "local:backup/vzdump-qemu-100-2026_12_13-01_00_00.vma.zst", "content": "backup", "format": "vma.zst", "size": 2147483648, "ctime": START - 70000, "vmid": 100, "notes": "web01"},
                              {"volid": "local:backup/vzdump-lxc-200-2026_12_13-01_10_00.tar.zst", "content": "backup", "format": "tar.zst", "size": 314572800, "ctime": START - 69000, "vmid": 200, "notes": "dns"}]
+                    # Files that appeared in the mock node directory (uploads, download-url).
+                    for kind, rel in (("iso", "template/iso"), ("vztmpl", "template/cache"), ("backup", "dump"), ("import", "import")):
+                        d = os.path.join(FILES or "", "var/lib/vz", rel)
+                        for fn in sorted(os.listdir(d)) if FILES and os.path.isdir(d) else []:
+                            vid = f"local:{kind}/{fn}"
+                            if fn.startswith(".") or any(i["volid"] == vid for i in items):
+                                continue
+                            it = {"volid": vid, "content": kind, "format": fn.rsplit(".", 1)[-1], "size": os.path.getsize(os.path.join(d, fn)), "ctime": int(os.path.getmtime(os.path.join(d, fn)))}
+                            mm = re.match(r"vzdump-(qemu|lxc)-(\d+)-", fn)
+                            if mm:
+                                it["vmid"] = int(mm.group(2))
+                            items.append(it)
                 else:
                     items = [{"volid": "local-lvm:vm-100-disk-0", "content": "images", "format": "raw", "size": 32 << 30, "vmid": 100},
                              {"volid": "local-lvm:vm-200-disk-0", "content": "rootdir", "format": "raw", "size": 8 << 30, "vmid": 200}]
@@ -287,6 +546,31 @@ class H(BaseHTTPRequestHandler):
                     items = [i for i in items if str(i.get("vmid")) == q["vmid"]]
                 return self.send(items)
         if p.startswith("nodes/pve/tasks/"):
+            upid = p.split("/")[3]
+            if upid in downloads:
+                t0, length, url, path = downloads[upid]
+                elapsed = time.time() - t0
+                if m == "DELETE":
+                    downloads[upid] = (t0 - 10_000, length, url, path + " (stopped)")
+                    upload_events.append({"op": "stop-task", "upid": upid})
+                    return self.send(None)
+                if path.endswith("(stopped)"):
+                    if p.endswith("/status"):
+                        return self.send({"upid": upid, "status": "stopped", "exitstatus": "interrupted by signal", "node": "pve"})
+                    return self.send([{"n": 1, "t": "TASK ERROR: interrupted by signal"}])
+                done = min(1.0, elapsed / DOWNLOAD_SECONDS)
+                if p.endswith("/status"):
+                    return self.send({"upid": upid, "status": "running" if done < 1 else "stopped", "exitstatus": None if done < 1 else "OK", "node": "pve"})
+                lines = [f"downloading {url} to {path}", f"--2026-12-15 20:00:00--  {url}", "Resolving mirror... 192.0.2.10",
+                         f"Length: {length} ({length >> 20}M) [application/x-iso9660-image]", f"Saving to: '{path}.tmp.4242'", ""]
+                chunk = 32 << 20
+                for k in range(1, int(done * length) // chunk + 1):
+                    pct = k * chunk * 100 // length
+                    lines.append(f"{(k - 1) * 32768:>8}K ........ ........ ........ ........ {pct:>3}% 45.0M {int((1 - done) * DOWNLOAD_SECONDS)}s")
+                if done >= 1:
+                    lines += [f"{(length >> 10) // 32768 * 32768:>8}K ........ ........         100% 44.1M=15s", f"download of '{url}' to '{path}' finished", "TASK OK"]
+                start = int(q.get("start", 0))
+                return self.send([{"n": i + 1, "t": t} for i, t in enumerate(lines)][start:])
             if p.endswith("/status"):
                 return self.send({"upid": p.split("/")[3], "status": "stopped", "exitstatus": "OK", "node": "pve"})
             if p.endswith("/log"):
@@ -347,6 +631,13 @@ class H(BaseHTTPRequestHandler):
                 return self.send([{"name": "lo", "inet": "127.0.0.1/8"}, {"name": "eth0", "inet": "192.168.1.53/24", "hwaddr": "bc:24:11:00:00:01"}])
         if p == "nodes/pve/vzdump" and m == "POST":
             return self.send(add_task("vzdump", f.get("vmid")))
+        if p == "nodes/pve/config":
+            if m == "PUT":
+                for k in f.get("delete", "").split(","):
+                    node_config.pop(k, None)
+                node_config.update({k: v for k, v in f.items() if k != "delete"})
+                return self.send(None)
+            return self.send(dict(node_config, digest="0"))
         if p == "cluster/options":
             if m == "PUT":
                 for k in f.get("delete", "").split(","):
@@ -419,7 +710,11 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=8006)
     ap.add_argument("--cert", required=True)
     ap.add_argument("--key", required=True)
+    ap.add_argument("--pve-version", default="9.1.2", help="reported version, e.g. 7.2-3 to test an old server")
+    ap.add_argument("--files", help="directory standing for the node's file system (as served by tools/mock_sftp.py)")
     a = ap.parse_args()
+    PVE_VERSION = a.pve_version
+    FILES = a.files
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(a.cert, a.key)

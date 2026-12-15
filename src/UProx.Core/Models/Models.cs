@@ -55,6 +55,7 @@ public sealed class ClusterResource
     [JsonIgnore] public GuestKind? GuestKind => GuestKindExtensions.ParseGuestKind(Type);
     [JsonIgnore] public bool IsGuest => GuestKind.HasValue;
     [JsonIgnore] public bool IsRunning => Status == "running";
+    [JsonIgnore] public bool IsStopped => Status == "stopped";
     [JsonIgnore] public bool IsOnline => Status == "online";
 }
 
@@ -341,4 +342,49 @@ public sealed class NodeService
 
     [JsonPropertyName("unit-state")]
     public string? UnitState { get; set; }
+}
+
+/// <summary>Result of POST .../vncproxy or /nodes/{node}/vncshell with websocket=1.</summary>
+public sealed class VncProxyInfo
+{
+    public int Port { get; set; }
+    public string? Ticket { get; set; }
+    public string? User { get; set; }
+    public string? Password { get; set; }
+    public string? Upid { get; set; }
+    public string? Cert { get; set; }
+
+    /// <summary>API path of the matching vncwebsocket (filled in by the client).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string WebSocketPath { get; set; } = "";
+
+    /// <summary>Password for the VNC protocol: the generated one, else the ticket.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string VncPassword => Password ?? Ticket ?? "";
+}
+
+/// <summary>GET /nodes/{node}/storage/{storage}/content/{volume}.</summary>
+public sealed class VolumeInfo
+{
+    public string? Path { get; set; }
+    public string? Format { get; set; }
+    public long? Size { get; set; }
+    public long? Used { get; set; }
+}
+
+/// <summary>GET /storage/{storage}.</summary>
+public sealed class StorageConfig
+{
+    public string? Storage { get; set; }
+    public string? Type { get; set; }
+    public string? Path { get; set; }
+    public string? Content { get; set; }
+}
+
+/// <summary>GET /nodes/{node}/query-url-metadata.</summary>
+public sealed class UrlMetadata
+{
+    public string? Filename { get; set; }
+    public long? Size { get; set; }
+    public string? Mimetype { get; set; }
 }

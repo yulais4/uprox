@@ -1,10 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  Builds the UProx release: a portable ZIP and a per-user MSI (no administrator rights needed to install).
+  Builds the UProx release: a portable ZIP and a per-machine MSI (installs to Program Files\UProx, needs administrator rights).
+  The MSI is bilingual: English, plus an embedded Russian transform that Windows Installer applies by itself
+  when the Windows UI language is Russian.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\build-release.ps1
-  powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Platform ARM64 -Culture en-US
+  powershell -ExecutionPolicy Bypass -File tools\build-release.ps1 -Platform ARM64
 
   Output goes to dist\:
     UProx-<version>-<rid>-portable.zip
@@ -12,7 +14,6 @@
 #>
 param(
     [ValidateSet('x64', 'ARM64')] [string] $Platform = 'x64',
-    [ValidateSet('ru-RU', 'en-US')] [string] $Culture = 'ru-RU',
     [switch] $SkipPortable,
     [switch] $SkipMsi,
     # Keep dist\publish-<rid>\UProx (the unpacked app) after packaging.
@@ -92,14 +93,22 @@ if (-not $SkipMsi) {
         }
         $msi = Join-Path $dist "UProx-$version-$rid.msi"
         $wxs = Join-Path $root 'installer\UProx.wxs'
-        $wxl = Join-Path $root "installer\$Culture.wxl"
-        Invoke-Checked 'wix build' {
-            dotnet wix build $wxs -arch $arch -culture $Culture -loc $wxl `
-                -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
-                -d "PublishDir=$publish" -d "Version=$version" `
-                -o $msi
+        $work = Join-Path $dist "msi-$rid"
+        if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+        # One MSI per language from the same sources; English is the base (also used for any other UI language).
+        foreach ($culture in 'en-US', 'ru-RU') {
+            $wxl = Join-Path $root "installer\$culture.wxl"
+            Invoke-Checked "wix build ($culture)" {
+                dotnet wix build $wxs -arch $arch -culture $culture -loc $wxl `
+                    -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
+                    -d "PublishDir=$publish" -d "Version=$version" `
+                    -o (Join-Path $work "$culture.msi")
+            }
         }
-        Remove-Item (Join-Path $dist "UProx-$version-$rid.wixpdb") -ErrorAction SilentlyContinue
+        Copy-Item (Join-Path $work 'en-US.msi') $msi -Force
+        Write-Host '== MSI languages' -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot 'msi-languages.ps1') -Base $msi -Languages @{ 1049 = (Join-Path $work 'ru-RU.msi') }
+        Remove-Item $work -Recurse -Force
         Write-Host "   $msi"
     }
     finally {

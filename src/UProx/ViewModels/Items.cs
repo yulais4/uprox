@@ -147,8 +147,17 @@ public sealed class SnapshotRow
     }
 }
 
-public sealed class VolumeRow
+public sealed class VolumeRow : Observable
 {
+    private bool _isChecked;
+
+    /// <summary>State of the row's check box; kept in step with the list selection.</summary>
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set => Set(ref _isChecked, value);
+    }
+
     public StorageContentItem Item { get; }
     public string Storage { get; }
     public string Name { get; }

@@ -16,7 +16,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="AppTitleBar" Height="40">
+        <!-- Same height as the Tall caption buttons, so their hover fill stays inside the title bar. -->
+        <Grid x:Name="AppTitleBar" Height="48">
             <StackPanel Margin="14,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
                 <Image Width="16" Height="16" Source="ms-appx:///Assets/UProx.png" />
                 <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="UProx" />
@@ -37,6 +38,13 @@
             ItemInvoked="Nav_ItemInvoked"
             OpenPaneLength="300"
             PaneDisplayMode="LeftMinimal">
+            <!-- One surface from the title bar down, as in Calculator: no separate content layer or border line. -->
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                <Thickness x:Key="NavigationViewMinimalContentGridBorderThickness">0</Thickness>
+            </NavigationView.Resources>
             <Frame x:Name="RootFrame" Navigated="RootFrame_Navigated" />
         </NavigationView>
 

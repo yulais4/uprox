@@ -22,7 +22,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <FontIcon x:Name="KindIcon" FontSize="24" Glyph="&#xE7F4;" />
+            <Grid Width="28" Height="28">
+                <FontIcon x:Name="KindIcon" FontSize="24" Glyph="&#xE7F4;" />
+            </Grid>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleTextStyle}" />
@@ -156,12 +158,7 @@
                             <TextBlock x:Name="ExtraText" Grid.Row="8" Grid.Column="1" Style="{StaticResource ValueTextStyle}" />
                         </Grid>
                     </Border>
-                    <Border Grid.Column="1" Style="{StaticResource CardStyle}">
-                        <StackPanel Spacing="4">
-                            <TextBlock Style="{StaticResource CardHeaderTextStyle}" Text="{l:Tr Ru='Заметки', En='Notes'}" />
-                            <TextBlock x:Name="NotesText" Style="{StaticResource ValueTextStyle}" />
-                        </StackPanel>
-                    </Border>
+                    <controls:NotesCard x:Name="NotesPanel" Grid.Column="1" />
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -327,6 +324,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Margin="12,0,12,8" Orientation="Horizontal" Spacing="8">
@@ -342,6 +340,12 @@
                             <TextBlock Text="{l:Tr Ru='Восстановить', En='Restore'}" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="DownloadBackupButton" Click="DownloadBackup_Click" IsEnabled="False">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE896;" />
+                            <TextBlock Text="{l:Tr Ru='Скачать…', En='Download…'}" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="DeleteBackupButton" Click="DeleteBackup_Click" IsEnabled="False">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
@@ -350,7 +354,8 @@
                     </Button>
                     <ProgressRing x:Name="BackupsBusy" Width="16" Height="16" IsActive="False" />
                 </StackPanel>
-                <Grid Grid.Row="1" Padding="28,0,28,6" ColumnSpacing="12">
+                <controls:TransferBar x:Name="BackupTransfer" Grid.Row="1" Margin="12,0,12,8" />
+                <Grid Grid.Row="2" Padding="28,0,28,6" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="120" />
@@ -366,7 +371,7 @@
                 </Grid>
                 <ListView
                     x:Name="BackupsList"
-                    Grid.Row="2"
+                    Grid.Row="3"
                     ItemContainerStyle="{StaticResource TableListViewItemStyle}"
                     SelectionChanged="BackupsList_SelectionChanged"
                     SelectionMode="Single">
@@ -389,7 +394,7 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <TextBlock x:Name="NoBackupsText" Grid.Row="2" Margin="28,8" Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='Резервных копий не найдено.', En='No backups found.'}" Visibility="Collapsed" />
+                <TextBlock x:Name="NoBackupsText" Grid.Row="3" Margin="28,8" Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='Резервных копий не найдено.', En='No backups found.'}" Visibility="Collapsed" />
             </Grid>
         </Border>
         <!-- Console -->

@@ -49,7 +49,7 @@ public sealed partial class GuestPage : Page
         _kind = parts[0] == "lxc" ? GuestKind.Lxc : GuestKind.Qemu;
         _vmid = parts.Length > 1 && int.TryParse(parts[1], out var v) ? v : 0;
 
-        KindIcon.Glyph = IsQemu ? "" : "";
+        KindIcon.Glyph = IsQemu ? "\uE7F4" : Glyphs.Container;
         DiskLabel.Text = IsQemu ? L.T("Загрузочный диск", "Boot disk") : L.T("Корневой диск", "Root disk");
         PauseButton.Visibility = ResumeButton.Visibility = ResetButton.Visibility = IsQemu ? Visibility.Visible : Visibility.Collapsed;
         DnsButton.Visibility = IsQemu ? Visibility.Collapsed : Visibility.Visible;
@@ -57,6 +57,12 @@ public sealed partial class GuestPage : Page
 
         _session.ResourcesUpdated += OnResourcesUpdated;
         UpdateHeader();
+        NotesPanel.DialogTitle = L.T($"Заметки: {_vmid}", $"Notes: {_vmid}");
+        NotesPanel.Save = async text =>
+        {
+            await _session.Client.UpdateGuestConfigAsync(Node, _kind, _vmid, new Dictionary<string, string?> { ["description"] = text.Length > 0 ? text : null });
+            _config["description"] = text;
+        };
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(Math.Max(2, SettingsService.Current.RefreshSeconds));
@@ -90,7 +96,7 @@ public sealed partial class GuestPage : Page
 
         var kindText = r.Template ? L.T("Шаблон", "Template") : IsQemu ? L.T("Виртуальная машина", "Virtual machine") : L.T("Контейнер", "Container");
         TitleText.Text = $"{kindText} {r.VmId}{(string.IsNullOrEmpty(r.Name) ? "" : $" ({r.Name})")}";
-        if (r.Template) KindIcon.Glyph = "";
+        KindIcon.Glyph = r.Template ? "\uE8A5" : IsQemu ? "\uE7F4" : Glyphs.Container;
 
         var qmp = _status?.QmpStatus;
         var status = r.IsRunning && qmp is "paused" or "suspended" ? qmp : r.Status;
@@ -119,22 +125,18 @@ public sealed partial class GuestPage : Page
 
     private void UpdateTags(string? tags)
     {
-        if (tags == _lastTags) return;
-        _lastTags = tags;
+        var key = $"{tags}|{_session?.TagStyleVersion}";
+        if (key == _lastTags) return;
+        _lastTags = key;
         TagsPanel.Children.Clear();
-        foreach (var tag in (tags ?? "").Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var chip in TagChip.Build(tags, "full", small: false))
         {
             TagsPanel.Children.Add(new Border
             {
-                Padding = new Thickness(8, 1, 8, 1),
-                CornerRadius = new CornerRadius(10),
-                Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
-                Child = new TextBlock
-                {
-                    Text = tag,
-                    FontSize = 11,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextOnAccentFillColorPrimaryBrush"],
-                },
+                Padding = chip.Padding,
+                CornerRadius = chip.CornerRadius,
+                Background = chip.Background,
+                Child = new TextBlock { Text = chip.Text, FontSize = 12, Foreground = chip.Foreground },
             });
         }
     }
@@ -295,7 +297,7 @@ public sealed partial class GuestPage : Page
     private void ShowConsole()
     {
         if (Resource is not { } r) return;
-        _console ??= new ConsoleTab(() => ResourceActions.GuestConsoleUri(r), ResourceActions.GuestConsoleTitle(r));
+        _console ??= new ConsoleTab(() => ResourceActions.GuestConsoleTarget(Resource ?? r));
         ConsolePanel.Content ??= _console;
         _console.Activate();
     }
@@ -453,9 +455,7 @@ public sealed partial class GuestPage : Page
                 .ToList();
             ConfigList.ItemsSource = rows;
             ConfigList.SelectedItem = rows.FirstOrDefault(r => r.Key == selectedKey);
-            NotesText.Text = _config.TryGetValue("description", out var notes) && !string.IsNullOrWhiteSpace(notes)
-                ? notes.Trim()
-                : L.T("Заметок нет. Добавить их можно в «Оборудование и параметры» → «Изменить».", "No notes. Add them in \"Hardware and options\" → \"Edit\".");
+            NotesPanel.SetText(_config.GetValueOrDefault("description"));
         }
         catch (Exception ex)
         {
@@ -540,7 +540,6 @@ public sealed partial class GuestPage : Page
         var memory = new NumberBox { Header = L.T("Память, МиБ", "Memory, MiB"), Value = Num("memory", 512), Minimum = 16, Maximum = 4 * 1024 * 1024, SmallChange = 256, LargeChange = 1024, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
         var onboot = new ToggleSwitch { Header = L.T("Запускать при загрузке узла", "Start at node boot"), IsOn = Get("onboot") == "1" };
         var protection = new ToggleSwitch { Header = L.T("Защита от удаления", "Protection"), IsOn = Get("protection") == "1" };
-        var notes = new TextBox { Header = L.T("Заметки", "Notes"), Text = Get("description"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 120 };
 
         var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -552,9 +551,17 @@ public sealed partial class GuestPage : Page
         var panel = new StackPanel { Spacing = 12, Width = 440 };
         panel.Children.Add(name);
         panel.Children.Add(grid);
+        ComboBox? cpuBox = null;
+        var currentCpu = CpuModels.TypeOf(Get("cpu"));
+        if (IsQemu)
+        {
+            cpuBox = FormLayout.Combo(L.T("Тип процессора", "CPU type"), CpuModels.Builtin(), currentCpu, editable: true);
+            if (cpuBox.SelectedItem is Opt o && o.Value != currentCpu) cpuBox.Text = currentCpu;
+            panel.Children.Add(cpuBox);
+            _ = LoadCpuModelsAsync(cpuBox, currentCpu);
+        }
         panel.Children.Add(onboot);
         panel.Children.Add(protection);
-        panel.Children.Add(notes);
         if (Resource?.IsRunning == true)
             panel.Children.Add(new TextBlock { Text = L.T("Часть изменений (ядра, память) может вступить в силу только после перезапуска.", "Some changes (cores, memory) may take effect only after a restart."), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["LabelTextStyle"] });
 
@@ -576,11 +583,10 @@ public sealed partial class GuestPage : Page
         Change(nameKey, name.Text.Trim(), Get(nameKey));
         if (!double.IsNaN(cores.Value)) Change("cores", ((int)cores.Value).ToString(CultureInfo.InvariantCulture), Get("cores", "1"));
         if (!double.IsNaN(memory.Value)) Change("memory", ((int)memory.Value).ToString(CultureInfo.InvariantCulture), Get("memory"));
+        if (cpuBox != null && FormLayout.Value(cpuBox) is { Length: > 0 } cpu && cpu != currentCpu)
+            changes["cpu"] = CpuModels.WithType(Get("cpu"), cpu);
         Change("onboot", onboot.IsOn ? "1" : "0", Get("onboot", "0"));
         Change("protection", protection.IsOn ? "1" : "0", Get("protection", "0"));
-        var newNotes = notes.Text.Replace("\r\n", "\n").Replace('\r', '\n');
-        if (newNotes.Trim() != Get("description").Trim())
-            changes["description"] = string.IsNullOrWhiteSpace(newNotes) ? null : newNotes;
 
         if (changes.Count == 0) return;
         try
@@ -596,6 +602,14 @@ public sealed partial class GuestPage : Page
     }
 
     #endregion
+
+    private async Task LoadCpuModelsAsync(ComboBox box, string current)
+    {
+        if (_session is null || string.IsNullOrEmpty(Node)) return;
+        var list = await CpuModels.LoadAsync(_session.Client, Node);
+        if (list.All(o => o.Value != current)) list.Insert(0, new Opt(current, current));
+        FormLayout.SetOptions(box, list, current);
+    }
 
     #region Snapshots
 
@@ -759,7 +773,7 @@ public sealed partial class GuestPage : Page
     private void BackupsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var has = BackupsList.SelectedItem is VolumeRow;
-        RestoreButton.IsEnabled = DeleteBackupButton.IsEnabled = has;
+        RestoreButton.IsEnabled = DeleteBackupButton.IsEnabled = DownloadBackupButton.IsEnabled = has;
     }
 
     private async void BackupNow_Click(object sender, RoutedEventArgs e)
@@ -837,6 +851,12 @@ public sealed partial class GuestPage : Page
             BackupsBusy.IsActive = false;
         }
         await LoadConfigAsync(showErrors: false);
+    }
+
+    private async void DownloadBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || BackupsList.SelectedItem is not VolumeRow row) return;
+        await FileTransfer.DownloadVolumeAsync(XamlRoot, _session, Node, row.Storage, row.Item.VolId, BackupTransfer);
     }
 
     private async void DeleteBackup_Click(object sender, RoutedEventArgs e)

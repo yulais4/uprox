@@ -30,7 +30,7 @@ public static class TaskLogDialog
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Padding = new Thickness(12),
-            Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["LogScrollViewerStyle"],
             CornerRadius = new CornerRadius(6),
         };
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
