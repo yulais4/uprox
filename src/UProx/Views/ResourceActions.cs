@@ -36,7 +36,7 @@ public static class ResourceActions
     {
         MenuFlyoutItem Item(string text, string glyph, Func<Task> action, bool enabled = true)
         {
-            var mi = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+            var mi = new MenuFlyoutItem { Text = text, Icon = Glyphs.Icon(glyph), IsEnabled = enabled };
             mi.Click += async (_, _) => await action();
             return mi;
         }

@@ -39,7 +39,17 @@ public sealed class ResourceItem : Observable
     public string Title { get => _title; private set => Set(ref _title, value); }
     public string Status { get => _status; private set => Set(ref _status, value); }
     public Brush StatusBrush { get => _statusBrush; private set => Set(ref _statusBrush, value); }
-    public string Glyph { get => _glyph; private set => Set(ref _glyph, value); }
+    public string Glyph
+    {
+        get => _glyph;
+        private set
+        {
+            if (Set(ref _glyph, value)) Raise(nameof(GlyphFont));
+        }
+    }
+
+    /// <summary>Font of <see cref="Glyph"/> (the container cube comes from Segoe MDL2 Assets).</summary>
+    public Microsoft.UI.Xaml.Media.FontFamily GlyphFont => Glyphs.FontFor(_glyph);
     public string Tooltip { get => _tooltip; private set => Set(ref _tooltip, value); }
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
     public double ContentOpacity { get => _opacity; private set => Set(ref _opacity, value); }
