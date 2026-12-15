@@ -256,7 +256,7 @@ public static class MarkdownView
                 break;
             case TaskList task:
                 // Checkbox / CheckboxComposite from the system icon font, in the text colour.
-                target.Add(new Run { Text = task.Checked ? "\uE73A" : "\uE739", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 });
+                target.Add(new Run { Text = task.Checked ? "\uE73A" : "\uE739", FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"], FontSize = 14 });
                 target.Add(new Run { Text = "  " });
                 break;
             case AutolinkInline auto:

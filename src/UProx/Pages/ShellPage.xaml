@@ -37,7 +37,7 @@
                 </Button>
                 <Button Margin="4,0,8,0" Click="CreateCt_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" FontFamily="Segoe MDL2 Assets" Glyph="&#xF158;" />
+                        <FontIcon FontSize="14" Glyph="&#xF158;" />
                         <TextBlock Text="{l:Tr Ru='Создать CT', En='Create CT'}" />
                     </StackPanel>
                 </Button>
@@ -141,7 +141,7 @@
                                 </TreeViewItem.ContextFlyout>
                                 <StackPanel Opacity="{x:Bind ContentOpacity, Mode=OneWay}" Orientation="Horizontal" Spacing="10">
                                     <Grid Width="20" Height="20">
-                                        <FontIcon FontSize="16" Glyph="{x:Bind Glyph, Mode=OneWay}" FontFamily="{x:Bind GlyphFont, Mode=OneWay}" />
+                                        <FontIcon FontSize="16" Glyph="{x:Bind Glyph, Mode=OneWay}" />
                                         <Ellipse
                                             Width="8"
                                             Height="8"

@@ -185,6 +185,15 @@ $env:UPROX_DATA_DIR = "$PWD\test-data"
 - `ViewModels/`, `Helpers/` — элементы дерева, метки тегов, форматирование и работа с темой.
 - `Services/` — настройки, журнал и секреты.
 
+### Значки
+
+Все значки берутся из одного набора: **Segoe Fluent Icons**, шрифта значков Windows 11.
+
+- Используйте `FontIcon` со шрифтом по умолчанию (`SymbolThemeFontFamily`) и не задавайте значкам `FontFamily`. В Windows 10, где шрифта Fluent нет, WinUI сам подставит Segoe MDL2 Assets.
+- Не смешивайте с ними значки из Segoe MDL2 Assets, эмодзи и нарисованные вручную фигуры: у них другая толщина линий и форма углов, и они выделяются среди остальных.
+- Общие значки собраны в `src/UProx/Helpers/Glyphs.cs`. Например, у контейнеров (LXC) везде куб Fluent `F158`: в дереве, в заголовке страницы, на кнопке «Создать CT» и в меню.
+- Подобрать значок можно по [списку Segoe Fluent Icons](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font).
+
 ## Ограничения
 
 - Консоль noVNC/xterm.js работает только при входе по паролю; при входе по API-токену используется встроенный VNC-клиент.

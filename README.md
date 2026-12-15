@@ -183,6 +183,15 @@ Folders inside `src/UProx`:
 - `ViewModels/`, `Helpers/`: tree items, tag chips, formatting and theme helpers.
 - `Services/`: settings, the log and secrets.
 
+### Icons
+
+All icons come from one set: **Segoe Fluent Icons**, the Windows 11 icon font.
+
+- Use `FontIcon` with the default font (`SymbolThemeFontFamily`); do not set `FontFamily` on icons. On Windows 10, which has no Fluent font, WinUI falls back to Segoe MDL2 Assets by itself.
+- Do not mix in glyphs from Segoe MDL2 Assets, emoji or hand-drawn paths: they differ in stroke weight and corner shape and stand out next to the others.
+- Shared glyphs live in `src/UProx/Helpers/Glyphs.cs`. For example, containers (LXC) are the Fluent cube `F158`, everywhere: the tree, the page header, the Create CT button and menus.
+- To pick a glyph, see the [Segoe Fluent Icons list](https://learn.microsoft.com/windows/apps/design/style/segoe-fluent-icons-font).
+
 ## Limitations
 
 - The noVNC/xterm.js console needs a password sign-in; with an API token the built-in VNC client is used.
