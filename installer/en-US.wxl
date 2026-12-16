@@ -3,4 +3,7 @@
   <String Id="Description" Value="Proxmox VE management console" />
   <String Id="Downgrade" Value="A newer version of UProx is already installed. Uninstall it first." />
   <String Id="LaunchApp" Value="Launch UProx" />
+  <!-- "Installation Scope" page (WixUI strings, shorter so that they fit in three lines). -->
+  <String Id="InstallScopeDlgPerUserDescription" Value="[ProductName] will be installed in your user profile (AppData\Local\Programs) and be available only to you. Administrator rights are not needed." />
+  <String Id="InstallScopeDlgPerMachineDescription" Value="[ProductName] will be installed in Program Files and be available to all users of this computer. Administrator rights are needed." />
 </WixLocalization>

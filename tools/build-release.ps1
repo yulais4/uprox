@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-  Builds the UProx release: a portable ZIP and a per-machine MSI (installs to Program Files\UProx, needs administrator rights).
+  Builds the UProx release: a portable ZIP and an MSI that installs either for all users (Program Files\UProx,
+  needs administrator rights) or just for the current user (%LOCALAPPDATA%\Programs\UProx, no administrator rights).
   The MSI is bilingual: English, plus an embedded Russian transform that Windows Installer applies by itself
   when the Windows UI language is Russian.
 
