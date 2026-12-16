@@ -1,10 +1,17 @@
 <!--
-  UProx MSI. Two install scopes, chosen on the "Installation Scope" page of the wizard:
-    - all users (default): Program Files\UProx (the 64-bit folder for x64/arm64 builds, not "Program Files (x86)"),
-      asks for administrator rights;
-    - just me: %LOCALAPPDATA%\Programs\UProx, no administrator rights (like 0.1.0, which it upgrades in place).
+  UProx MSI. The wizard:
+    1. Language / Язык: the language of the setup (as in Windows by default, Russian, English)
+       and of UProx (as in Windows, Russian, English). Choosing the other setup language restarts the wizard in it.
+    2. Welcome.
+    3. Installation scope:
+       - just me (default): %LOCALAPPDATA%\Programs\UProx, no administrator rights (like 0.1.0, which it upgrades in place);
+       - all users: Program Files\UProx (the 64-bit folder for x64/arm64 builds, not "Program Files (x86)"),
+         administrator rights; the Next and Install buttons then show the UAC shield.
+         It is the default when UProx is already installed for all users (0.2.0), so that it is upgraded.
+    4. Folder, 5. Install, 6. Finish with "Launch UProx".
   Silent install: per-machine by default; per-user with ALLUSERS=2 MSIINSTALLPERUSER=1 (Windows Installer then
-  redirects Program Files to %LOCALAPPDATA%\Programs) or ALLUSERS="" from cmd (see README).
+  redirects Program Files to %LOCALAPPDATA%\Programs) or ALLUSERS="" from cmd. ProductLanguage=1033/1049 picks
+  the setup language, UPROXLANGUAGE=system/ru/en the UProx language (see README).
   User data stays in %LOCALAPPDATA%\UProx in both cases.
   Built by tools/build-release.ps1; variables:
     PublishDir - folder with the self-contained publish output
@@ -37,10 +44,12 @@
     </StandardDirectory>
     <!-- Per-user Start menu when ALLUSERS is empty, the all-users one when ALLUSERS=1. -->
     <StandardDirectory Id="ProgramMenuFolder" />
+    <!-- msiexec.exe, for restarting the wizard in the other language. -->
+    <StandardDirectory Id="System64Folder" />
 
     <!--
-      Install scope. Per-machine is the package default (ALLUSERS=1). Per-user = ALLUSERS empty: set by the
-      "Installation Scope" page or on the msiexec command line. The per-user folder has to be set explicitly:
+      Install scope. Per-machine is the package default (ALLUSERS=1, so that an administrator gets Privileged and
+      can choose). Per-user = ALLUSERS empty: set by the "Installation Scope" page or on the msiexec command line. The per-user folder has to be set explicitly:
       without ALLUSERS=2 Windows Installer does not redirect Program Files to the user's profile.
     -->
     <SetProperty Id="WixPerUserFolder" Action="SetUProxPerUserFolder" Value="[LocalAppDataFolder]Programs\UProx\" Before="CostFinalize" Sequence="both" />
@@ -48,19 +57,32 @@
     <!-- Silent per-user install without INSTALLFOLDER on the command line. -->
     <SetProperty Id="INSTALLFOLDER" Action="SetUProxSilentPerUserFolder" Value="[WixPerUserFolder]" After="SetUProxPerMachineFolder" Sequence="both"
                  Condition="NOT Installed AND NOT ALLUSERS AND NOT INSTALLFOLDER" />
-    <!-- Wizard default: the scope of an existing UProx (0.1.0 was per-user), otherwise all users. -->
-    <Property Id="UPROXPERUSER">
-      <RegistrySearch Id="UProxPerUserKey" Root="HKCU" Key="Software\UProx" Name="StartMenuShortcut" Type="raw" />
+    <!-- Wizard default: just me; all users if UProx is already installed for all users (0.2.0), to upgrade it. -->
+    <Property Id="UPROXPERMACHINE">
+      <RegistrySearch Id="UProxPerMachineKey" Root="HKLM" Key="Software\UProx" Name="StartMenuShortcut" Type="raw" Bitness="always64" />
     </Property>
-    <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
-    <SetProperty Id="WixAppFolder" Action="SetUProxScopeDefault" Value="WixPerUserFolder" After="AppSearch" Sequence="ui"
-                 Condition="UPROXPERUSER OR NOT ALLUSERS" />
-    <WixVariable Id="WixUISupportPerUser" Value="1" />
-    <WixVariable Id="WixUISupportPerMachine" Value="1" />
+    <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <SetProperty Id="WixAppFolder" Action="SetUProxScopeDefault" Value="WixPerMachineFolder" After="AppSearch" Sequence="ui"
+                 Condition="UPROXPERMACHINE AND ALLUSERS" />
+
+    <!--
+      Languages. UPROXSETUPLANG: the wizard's language: "system" (default: the one Windows picked) or an LCID.
+      UPROXLANGUAGE: the UProx language, written to HKMU\Software\UProx for the app to apply once (InstallerChoices);
+      not written when it is not set (silent install without it), so the user's own choice stays.
+      UPROXLANGDONE: the language page was already shown (the wizard was restarted in the other language).
+    -->
+    <Property Id="UPROXLANGUAGE" Secure="yes" />
+    <Property Id="UPROXSETUPLANG" Value="system" />
+    <SetProperty Id="UPROXLANGUAGE" Action="SetUProxLanguageDefault" Value="system" After="AppSearch" Sequence="ui"
+                 Condition="NOT UPROXLANGUAGE" />
+    <!-- ProductLanguage on the command line picks the embedded language transform (or none for 1033). -->
+    <CustomAction Id="UProxRelaunch" Directory="System64Folder" Return="asyncNoWait"
+                  ExeCommand="&quot;[System64Folder]msiexec.exe&quot; /i &quot;[OriginalDatabase]&quot; ProductLanguage=[UPROXSETUPLANG] UPROXLANGUAGE=[UPROXLANGUAGE] UPROXLANGDONE=1" />
 
     <Feature Id="Main" Title="UProx" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="AppLanguage" />
     </Feature>
 
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
@@ -83,23 +105,106 @@
       <RegistryValue Root="HKMU" Key="Software\UProx" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
-    <!-- Wizard: welcome, scope (all users / just me), folder, install, finish with "Launch UProx" (no license page). -->
+    <!-- The UProx language chosen in the wizard; the stamp makes the app apply it once per install. -->
+    <Component Id="AppLanguage" Directory="INSTALLFOLDER" Guid="FE5B52F3-0A73-402A-8D18-902DADD59A50" Condition="UPROXLANGUAGE">
+      <RegistryValue Root="HKMU" Key="Software\UProx" Name="Language" Type="string" Value="[UPROXLANGUAGE]" KeyPath="yes" />
+      <RegistryValue Root="HKMU" Key="Software\UProx" Name="LanguageStamp" Type="string" Value="[Date] [Time]" />
+    </Component>
+
+    <!-- Wizard: language, welcome, scope (just me / all users), folder, install, finish with "Launch UProx" (no license page). -->
     <UI>
       <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
-      <DialogRef Id="InstallScopeDlg" />
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallScopeDlg" Order="2" Condition="NOT Installed" />
-      <Publish Dialog="InstallScopeDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
-      <!-- A standard user does not see the choice (only the per-user text): always per-user. -->
-      <Publish Dialog="InstallScopeDlg" Control="Next" Property="WixAppFolder" Value="WixPerUserFolder" Order="1" Condition="NOT Privileged" />
-      <Publish Dialog="InstallScopeDlg" Control="Next" Property="ALLUSERS" Value="{}" Order="2" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
-      <Publish Dialog="InstallScopeDlg" Control="Next" Property="ALLUSERS" Value="1" Order="3" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
-      <Publish Dialog="InstallScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[WixPerUserFolder]" Order="4" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
-      <Publish Dialog="InstallScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[WixPerMachineFolder]" Order="5" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
-      <Publish Dialog="InstallScopeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="6" />
-      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="InstallScopeDlg" Order="2" />
+
+      <!-- Bilingual on purpose: it is shown before the language is chosen. -->
+      <Dialog Id="UProxLanguageDlg" Width="370" Height="270" Title="!(loc.InstallScopeDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Language / Язык" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="20" Transparent="yes" NoPrefix="yes" Text="Setup and UProx languages / Языки установки и программы" />
+        <Control Id="SetupLangLabel" Type="Text" X="20" Y="52" Width="330" Height="12" NoPrefix="yes" Text="{\WixUI_Font_Emphasized}Setup language / Язык установки" />
+        <Control Id="SetupLang" Type="RadioButtonGroup" X="30" Y="66" Width="300" Height="51" Property="UPROXSETUPLANG">
+          <RadioButtonGroup Property="UPROXSETUPLANG">
+            <RadioButton Value="system" X="0" Y="0" Width="290" Height="15" Text="As in Windows / Как в Windows" />
+            <RadioButton Value="1049" X="0" Y="17" Width="290" Height="15" Text="Русский" />
+            <RadioButton Value="1033" X="0" Y="34" Width="290" Height="15" Text="English" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="AppLangLabel" Type="Text" X="20" Y="124" Width="330" Height="12" NoPrefix="yes" Text="{\WixUI_Font_Emphasized}UProx language / Язык UProx" />
+        <Control Id="AppLang" Type="RadioButtonGroup" X="30" Y="138" Width="300" Height="51" Property="UPROXLANGUAGE">
+          <RadioButtonGroup Property="UPROXLANGUAGE">
+            <RadioButton Value="system" X="0" Y="0" Width="290" Height="15" Text="As in Windows / Как в Windows" />
+            <RadioButton Value="ru" X="0" Y="17" Width="290" Height="15" Text="Русский" />
+            <RadioButton Value="en" X="0" Y="34" Width="290" Height="15" Text="English" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="Note" Type="Text" X="20" Y="198" Width="330" Height="28" NoPrefix="yes" Text="The UProx language can be changed later in Settings. / Язык программы можно сменить потом в «Параметрах»." />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <!-- The other setup language: start the wizard again in it and close this one quietly. -->
+          <Publish Event="DoAction" Value="UProxRelaunch" Condition="UPROXSETUPLANG &lt;&gt; &quot;system&quot; AND UPROXSETUPLANG &lt;&gt; ProductLanguage" />
+          <Publish Property="UPROXRELAUNCHED" Value="1" Condition="UPROXSETUPLANG &lt;&gt; &quot;system&quot; AND UPROXSETUPLANG &lt;&gt; ProductLanguage" />
+          <Publish Event="EndDialog" Value="Exit" Condition="UPROXSETUPLANG &lt;&gt; &quot;system&quot; AND UPROXSETUPLANG &lt;&gt; ProductLanguage" />
+          <Publish Event="EndDialog" Value="Return" Condition="UPROXSETUPLANG = &quot;system&quot; OR UPROXSETUPLANG = ProductLanguage" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Like WixUI's InstallScopeDlg, but "just me" first and the Next button with the UAC shield for "all users". -->
+      <Dialog Id="UProxScopeDlg" Width="370" Height="270" Title="!(loc.InstallScopeDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallScopeDlgTitle)" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="20" Transparent="yes" NoPrefix="yes" Text="!(loc.InstallScopeDlgDescription)" />
+        <!-- A standard user sees no choice, only the per-user text: always per-user. -->
+        <Control Id="BothScopes" Type="RadioButtonGroup" X="20" Y="55" Width="330" Height="120" Property="WixAppFolder" Hidden="yes" ShowCondition="Privileged">
+          <RadioButtonGroup Property="WixAppFolder">
+            <RadioButton Value="WixPerUserFolder" X="0" Y="0" Width="295" Height="16" Text="!(loc.InstallScopeDlgPerUser)" />
+            <RadioButton Value="WixPerMachineFolder" X="0" Y="60" Width="295" Height="16" Text="!(loc.InstallScopeDlgPerMachine)" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="PerUserDescription" Type="Text" X="33" Y="70" Width="300" Height="36" NoPrefix="yes" Text="!(loc.InstallScopeDlgPerUserDescription)" />
+        <Control Id="PerMachineDescription" Type="Text" X="33" Y="131" Width="300" Height="36" Hidden="yes" NoPrefix="yes" Text="!(loc.InstallScopeDlgPerMachineDescription)" ShowCondition="Privileged" />
+        <Control Id="Back" Type="PushButton" X="156" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="212" Y="243" Width="80" Height="17" Default="yes" Text="!(loc.WixUINext)"
+                 ShowCondition="NOT (WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged)" HideCondition="WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged" DefaultCondition="NOT (WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged)">
+          <Publish Property="WixAppFolder" Value="WixPerUserFolder" Condition="NOT Privileged" />
+          <Publish Property="ALLUSERS" Value="{}" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+          <Publish Property="ALLUSERS" Value="1" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+          <Publish Property="INSTALLFOLDER" Value="[WixPerUserFolder]" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+          <Publish Property="INSTALLFOLDER" Value="[WixPerMachineFolder]" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="NextShield" Type="PushButton" ElevationShield="yes" X="212" Y="243" Width="80" Height="17" Default="yes" Hidden="yes" Text="!(loc.WixUINext)"
+                 ShowCondition="WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged" HideCondition="NOT (WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged)" DefaultCondition="WixAppFolder = &quot;WixPerMachineFolder&quot; AND Privileged">
+          <Publish Property="WixAppFolder" Value="WixPerUserFolder" Condition="NOT Privileged" />
+          <Publish Property="ALLUSERS" Value="{}" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+          <Publish Property="ALLUSERS" Value="1" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+          <Publish Property="INSTALLFOLDER" Value="[WixPerUserFolder]" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+          <Publish Property="INSTALLFOLDER" Value="[WixPerMachineFolder]" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="UProxScopeDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="UProxScopeDlg" Order="2" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication"
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
     </UI>
+    <InstallUISequence>
+      <!-- Right before WelcomeDlg (1297); Before="WelcomeDlg" would pull in every WixUI set. -->
+      <Show Dialog="UProxLanguageDlg" Sequence="1290" Condition="NOT Installed AND NOT UPROXLANGDONE" />
+      <!-- No "Setup was interrupted" page when the wizard restarts in the other language. -->
+      <Show Dialog="override UserExit" OnExit="cancel" Condition="NOT UPROXRELAUNCHED" />
+    </InstallUISequence>
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[#UProxExe]" />

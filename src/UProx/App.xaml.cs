@@ -8,6 +8,7 @@ public partial class App : Application
 
     public App()
     {
+        Services.InstallerChoices.Apply();
         Localization.L.Apply(Services.SettingsService.Current.Language);
         InitializeComponent();
         UnhandledException += OnUnhandledException;

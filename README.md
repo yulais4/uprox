@@ -70,12 +70,17 @@ Download a build from the [Releases](../../releases) page. Two variants are publ
 | `UProx-<version>-win-x64.msi` | **Installer.** Installs for all users or just for you, see below. Settings and saved connections stay in each user's `%LOCALAPPDATA%\UProx`. The installer speaks Russian on a Russian Windows and English otherwise. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
 | `UProx-<version>-win-x64-portable.zip` | **Portable.** Unzip anywhere, e.g. to a USB stick, and run `UProx\UProx.exe`. Settings, the log and the WebView2 cache stay in the `Data` folder next to the exe. |
 
+**Languages.** The first page of the installer asks two things:
+
+- the language of the installer itself: as in Windows (the default), Russian or English. Choosing a language other than the current one restarts the installer in it;
+- the language of UProx: as in Windows (the default), Russian or English. The app takes this choice on its first start after the install; later it can be changed in Settings.
+
 **Who to install for.** The installer asks this on the *Installation Scope* page:
 
-- **For all users** (the default): installs to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights.
-- **Just for you**: installs to `%LOCALAPPDATA%\Programs\UProx` and needs no administrator rights. Only your account gets UProx and its Start menu shortcut. A user without administrator rights gets this option only.
+- **Just for you** (the default): installs to `%LOCALAPPDATA%\Programs\UProx` and needs no administrator rights. Only your account gets UProx and its Start menu shortcut. A user without administrator rights gets this option only.
+- **For all users**: installs to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights. The *Next* and *Install* buttons show the UAC shield.
 
-If UProx is already installed just for you (for example, version 0.1.0), the installer suggests the same option, and the new version replaces the old one. A newer version replaces an installation of the same kind only: to switch between "all users" and "just for you", uninstall the old one first. Saved connections and settings are kept.
+If UProx is already installed for all users (version 0.2.0 from before this change), the installer suggests the same option, and the new version replaces the old one. A newer version replaces an installation of the same kind only: to switch between "all users" and "just for you", uninstall the old one first. Saved connections and settings are kept.
 
 **Requirements**
 
@@ -93,6 +98,8 @@ msiexec /i UProx-0.2.0-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
 # Uninstall
 msiexec /x UProx-0.2.0-win-x64.msi /qn
 ```
+
+Optional properties: `UPROXLANGUAGE=ru` (or `en`, `system`) sets the UProx language; without it the app keeps its own setting. `ProductLanguage=1049` (or `1033`) picks the installer language, e.g. for `/qb`.
 
 **Where the data is kept**
 

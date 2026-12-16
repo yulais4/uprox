@@ -101,8 +101,42 @@ public sealed class AppSettings
     public double TreeWidth { get; set; } = 300;
     /// <summary>"system", "ru" or "en".</summary>
     public string Language { get; set; } = "system";
+    /// <summary>Stamp of the installer's language choice already applied (see <see cref="InstallerChoices"/>).</summary>
+    public string? InstallerLanguageStamp { get; set; }
     /// <summary>"system", "light" or "dark".</summary>
     public string Theme { get; set; } = "system";
+}
+
+/// <summary>
+/// Choices made in the installer. The MSI writes the UProx language to HKCU (install just for me) or
+/// HKLM (all users), <c>Software\UProx</c>: <c>Language</c> = system/ru/en and <c>LanguageStamp</c> = install time.
+/// The choice is applied once per install, so changing the language in Settings later still sticks.
+/// </summary>
+public static class InstallerChoices
+{
+    public static void Apply()
+    {
+        if (AppPaths.IsPortable) return;
+        try
+        {
+            foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                using var key = hive.OpenSubKey(@"Software\UProx");
+                if (key?.GetValue("Language") is not string lang || key.GetValue("LanguageStamp") is not string stamp) continue;
+                if (lang is not ("system" or "ru" or "en")) return;
+                var s = SettingsService.Current;
+                if (s.InstallerLanguageStamp == stamp) return;
+                s.Language = lang;
+                s.InstallerLanguageStamp = stamp;
+                SettingsService.Save();
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Failed to read installer choices", ex);
+        }
+    }
 }
 
 public static class SettingsService
