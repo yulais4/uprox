@@ -2,4 +2,7 @@
   <String Id="Description" Value="Панель управления Proxmox VE" />
   <String Id="Downgrade" Value="Уже установлена более новая версия UProx. Сначала удалите её." />
   <String Id="LaunchApp" Value="Запустить UProx" />
+  <!-- Страница «Область установки» (строки WixUI, короче, чтобы помещались в три строки). -->
+  <String Id="InstallScopeDlgPerUserDescription" Value="[ProductName] будет установлен в профиль пользователя (AppData\Local\Programs) и доступен только вам. Права администратора не нужны." />
+  <String Id="InstallScopeDlgPerMachineDescription" Value="[ProductName] будет установлен в Program Files и доступен всем пользователям компьютера. Нужны права администратора." />
 </WixLocalization>

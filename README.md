@@ -67,10 +67,15 @@ Download a build from the [Releases](../../releases) page. Two variants are publ
 
 | File | Description |
 |---|---|
-| `UProx-<version>-win-x64.msi` | **Installer.** Installs for all users to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights. Settings and saved connections stay in each user's `%LOCALAPPDATA%\UProx`. The installer speaks Russian on a Russian Windows and English otherwise. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
-
-**Upgrading from 0.1.0.** Version 0.1.0 was installed per user, to `%LOCALAPPDATA%\Programs\UProx`, and the 0.2.0 installer cannot replace it. Uninstall UProx 0.1.0 in *Apps & features* first, then install 0.2.0. Saved connections and settings are kept.
+| `UProx-<version>-win-x64.msi` | **Installer.** Installs for all users or just for you, see below. Settings and saved connections stay in each user's `%LOCALAPPDATA%\UProx`. The installer speaks Russian on a Russian Windows and English otherwise. It adds a Start menu shortcut and an entry in *Apps & features*. Installing a newer version upgrades in place. |
 | `UProx-<version>-win-x64-portable.zip` | **Portable.** Unzip anywhere, e.g. to a USB stick, and run `UProx\UProx.exe`. Settings, the log and the WebView2 cache stay in the `Data` folder next to the exe. |
+
+**Who to install for.** The installer asks this on the *Installation Scope* page:
+
+- **For all users** (the default): installs to `C:\Program Files\UProx` (the 64-bit folder, not `Program Files (x86)`) and asks for administrator rights.
+- **Just for you**: installs to `%LOCALAPPDATA%\Programs\UProx` and needs no administrator rights. Only your account gets UProx and its Start menu shortcut. A user without administrator rights gets this option only.
+
+If UProx is already installed just for you (for example, version 0.1.0), the installer suggests the same option, and the new version replaces the old one. A newer version replaces an installation of the same kind only: to switch between "all users" and "just for you", uninstall the old one first. Saved connections and settings are kept.
 
 **Requirements**
 
@@ -81,7 +86,11 @@ Download a build from the [Releases](../../releases) page. Two variants are publ
 **Silent install** for scripted deployment:
 
 ```powershell
+# For all users (from an administrator prompt)
 msiexec /i UProx-0.2.0-win-x64.msi /qn
+# Just for the current user, no administrator rights
+msiexec /i UProx-0.2.0-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
+# Uninstall
 msiexec /x UProx-0.2.0-win-x64.msi /qn
 ```
 

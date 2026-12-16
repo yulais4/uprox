@@ -1,6 +1,11 @@
 <!--
-  UProx MSI, per-machine: installs to Program Files\UProx (the 64-bit folder for x64/arm64 builds,
-  not "Program Files (x86)"); asks for administrator rights. User data stays in %LOCALAPPDATA%\UProx.
+  UProx MSI. Two install scopes, chosen on the "Installation Scope" page of the wizard:
+    - all users (default): Program Files\UProx (the 64-bit folder for x64/arm64 builds, not "Program Files (x86)"),
+      asks for administrator rights;
+    - just me: %LOCALAPPDATA%\Programs\UProx, no administrator rights (like 0.1.0, which it upgrades in place).
+  Silent install: per-machine by default; per-user with ALLUSERS=2 MSIINSTALLPERUSER=1 (Windows Installer then
+  redirects Program Files to %LOCALAPPDATA%\Programs) or ALLUSERS="" from cmd (see README).
+  User data stays in %LOCALAPPDATA%\UProx in both cases.
   Built by tools/build-release.ps1; variables:
     PublishDir - folder with the self-contained publish output
     Version    - product version (x.y.z)
@@ -30,7 +35,28 @@
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="UProx" />
     </StandardDirectory>
+    <!-- Per-user Start menu when ALLUSERS is empty, the all-users one when ALLUSERS=1. -->
     <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!--
+      Install scope. Per-machine is the package default (ALLUSERS=1). Per-user = ALLUSERS empty: set by the
+      "Installation Scope" page or on the msiexec command line. The per-user folder has to be set explicitly:
+      without ALLUSERS=2 Windows Installer does not redirect Program Files to the user's profile.
+    -->
+    <SetProperty Id="WixPerUserFolder" Action="SetUProxPerUserFolder" Value="[LocalAppDataFolder]Programs\UProx\" Before="CostFinalize" Sequence="both" />
+    <SetProperty Id="WixPerMachineFolder" Action="SetUProxPerMachineFolder" Value="[ProgramFiles64Folder]UProx\" After="SetUProxPerUserFolder" Sequence="both" />
+    <!-- Silent per-user install without INSTALLFOLDER on the command line. -->
+    <SetProperty Id="INSTALLFOLDER" Action="SetUProxSilentPerUserFolder" Value="[WixPerUserFolder]" After="SetUProxPerMachineFolder" Sequence="both"
+                 Condition="NOT Installed AND NOT ALLUSERS AND NOT INSTALLFOLDER" />
+    <!-- Wizard default: the scope of an existing UProx (0.1.0 was per-user), otherwise all users. -->
+    <Property Id="UPROXPERUSER">
+      <RegistrySearch Id="UProxPerUserKey" Root="HKCU" Key="Software\UProx" Name="StartMenuShortcut" Type="raw" />
+    </Property>
+    <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
+    <SetProperty Id="WixAppFolder" Action="SetUProxScopeDefault" Value="WixPerUserFolder" After="AppSearch" Sequence="ui"
+                 Condition="UPROXPERUSER OR NOT ALLUSERS" />
+    <WixVariable Id="WixUISupportPerUser" Value="1" />
+    <WixVariable Id="WixUISupportPerMachine" Value="1" />
 
     <Feature Id="Main" Title="UProx" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="AppFiles" />
@@ -54,14 +80,23 @@
                 Description="!(loc.Description)"
                 Target="[#UProxExe]"
                 WorkingDirectory="INSTALLFOLDER" />
-      <RegistryValue Root="HKLM" Key="Software\UProx" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKMU" Key="Software\UProx" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
-    <!-- Wizard: welcome, folder, install, finish with "Launch UProx" (no license page). -->
+    <!-- Wizard: welcome, scope (all users / just me), folder, install, finish with "Launch UProx" (no license page). -->
     <UI>
       <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" />
-      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+      <DialogRef Id="InstallScopeDlg" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallScopeDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallScopeDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <!-- A standard user does not see the choice (only the per-user text): always per-user. -->
+      <Publish Dialog="InstallScopeDlg" Control="Next" Property="WixAppFolder" Value="WixPerUserFolder" Order="1" Condition="NOT Privileged" />
+      <Publish Dialog="InstallScopeDlg" Control="Next" Property="ALLUSERS" Value="{}" Order="2" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next" Property="ALLUSERS" Value="1" Order="3" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[WixPerUserFolder]" Order="4" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next" Property="INSTALLFOLDER" Value="[WixPerMachineFolder]" Order="5" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="6" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="InstallScopeDlg" Order="2" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication"
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
     </UI>
