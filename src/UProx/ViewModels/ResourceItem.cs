@@ -28,7 +28,8 @@ public sealed class ResourceItem : Observable
     private string _tooltip = "";
     private bool _isExpanded;
     private double _opacity = 1;
-    private List<TagChip> _tagChips = new();
+    private List<TagChip> _leftTagChips = new();
+    private List<TagChip> _rightTagChips = new();
     private string? _tagsKey;
 
     public string Id { get; }
@@ -44,18 +45,41 @@ public sealed class ResourceItem : Observable
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
     public double ContentOpacity { get => _opacity; private set => Set(ref _opacity, value); }
 
-    /// <summary>Tags drawn after the name, in the datacenter tag-style shape.</summary>
-    public List<TagChip> TagChips { get => _tagChips; private set => Set(ref _tagChips, value); }
+    /// <summary>Tags drawn before the VMID and name (Settings → Tags in the tree → left).</summary>
+    public List<TagChip> LeftTagChips { get => _leftTagChips; private set => Set(ref _leftTagChips, value); }
+
+    /// <summary>Tags drawn after the VMID and name (the default, as in the web UI).</summary>
+    public List<TagChip> RightTagChips { get => _rightTagChips; private set => Set(ref _rightTagChips, value); }
+
+    private Visibility _leftTagsVisibility = Visibility.Collapsed;
+    private Visibility _rightTagsVisibility = Visibility.Collapsed;
+    public Visibility LeftTagsVisibility { get => _leftTagsVisibility; private set => Set(ref _leftTagsVisibility, value); }
+    public Visibility RightTagsVisibility { get => _rightTagsVisibility; private set => Set(ref _rightTagsVisibility, value); }
+
+    /// <summary>Tag shape in the tree: the app setting, or the datacenter tag-style when it is "server".</summary>
+    public static string TreeTagShape(Session? s)
+    {
+        var setting = SettingsService.Current.TreeTagShape;
+        if (setting != "server" && Core.TagStyle.Shapes.Contains(setting)) return setting;
+        // Old Proxmox versions show no tags in the tree.
+        return s is null || !s.TagColorsSupported ? "none" : s.TagStyle.Shape;
+    }
 
     private void UpdateTagChips(string? tags)
     {
         var s = Session.Current;
-        // Old Proxmox versions show no tags in the tree.
-        var shape = s is null || !s.TagColorsSupported ? "none" : s.TagStyle.Shape;
-        var key = $"{tags}|{shape}|{s?.TagStyleVersion}";
+        var settings = SettingsService.Current;
+        var shape = TreeTagShape(s);
+        var left = settings.TreeTagPosition == "left";
+        var key = $"{tags}|{shape}|{settings.TreeTagSize}|{left}|{s?.TagStyleVersion}";
         if (key == _tagsKey) return;
         _tagsKey = key;
-        TagChips = TagChip.Build(tags, shape);
+        var chips = TagChip.Build(tags, shape, scale: TagChip.Scale(settings.TreeTagSize));
+        LeftTagChips = left ? chips : new();
+        RightTagChips = left ? new() : chips;
+        // An empty list would still take the row's spacing.
+        LeftTagsVisibility = left && chips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RightTagsVisibility = !left && chips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
 

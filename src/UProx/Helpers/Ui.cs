@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using UProx.Core;
 
@@ -21,6 +23,76 @@ public static class StatusBrushes
         "offline" or "unknown" or "error" => Error,
         _ => Stopped,
     };
+}
+
+/// <summary>
+/// Opening a list row: double-click, Enter and, optionally, a context menu item.
+/// The double-click handler also receives events a list item has already marked as handled, and takes the row
+/// under the pointer rather than the selection, which may not have caught up with the first click yet.
+/// </summary>
+public static class RowOpen
+{
+    public static void Attach(ListViewBase list, Func<object, Task> open, string? menuText = null, string menuGlyph = "\uE8A5")
+    {
+        var busy = false;
+        async Task OpenAsync(object item)
+        {
+            // One double-click must not open the same thing twice.
+            if (busy) return;
+            busy = true;
+            try
+            {
+                await open(item);
+            }
+            catch (Exception ex)
+            {
+                if (list.XamlRoot is { } root) await Dialogs.ErrorAsync(root, L.T("Ошибка", "Error"), ex);
+            }
+            finally
+            {
+                busy = false;
+            }
+        }
+
+        list.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler(async (_, e) =>
+        {
+            if (ItemAt(list, e.OriginalSource) is not { } item) return;
+            e.Handled = true;
+            if (list.SelectionMode != ListViewSelectionMode.None) list.SelectedItem = item;
+            await OpenAsync(item);
+        }), true);
+
+        list.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(async (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter || list.SelectedItem is not { } item) return;
+            e.Handled = true;
+            await OpenAsync(item);
+        }), true);
+
+        if (menuText is null) return;
+        list.ContextRequested += (_, args) =>
+        {
+            if (ItemAt(list, args.OriginalSource) is not { } item) return;
+            args.Handled = true;
+            if (list.SelectionMode != ListViewSelectionMode.None) list.SelectedItem = item;
+            var menuItem = new MenuFlyoutItem { Text = menuText, Icon = new FontIcon { Glyph = menuGlyph } };
+            menuItem.Click += async (_, _) => await OpenAsync(item);
+            var flyout = new MenuFlyout();
+            flyout.Items.Add(menuItem);
+            if (args.TryGetPosition(list, out var point)) flyout.ShowAt(list, new FlyoutShowOptions { Position = point });
+            else if (list.ContainerFromItem(item) is FrameworkElement container) flyout.ShowAt(container);
+        };
+    }
+
+    /// <summary>The list item that contains <paramref name="source"/>, or null (header, empty space).</summary>
+    public static object? ItemAt(ListViewBase list, object? source)
+    {
+        for (var d = source as DependencyObject; d != null && !ReferenceEquals(d, list); d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is SelectorItem container) return list.ItemFromContainer(container);
+        }
+        return null;
+    }
 }
 
 public static class Dialogs

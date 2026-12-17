@@ -139,10 +139,11 @@ public sealed class WebConsoleView : UserControl, IConsoleSurface
 }
 
 /// <summary>What a console connects to: a guest (Kind set) or a node shell.</summary>
-public sealed record ConsoleTarget(string Node, GuestKind? Kind, int? VmId, string? Name, string Title)
+/// <param name="Command">Node shell only: "upgrade" runs the package upgrade instead of a login shell.</param>
+public sealed record ConsoleTarget(string Node, GuestKind? Kind, int? VmId, string? Name, string Title, string? Command = null)
 {
     public Uri WebUri(ProxmoxClient client)
-        => client.GetConsoleUri(Node, Kind, VmId, Name, Kind is null || (Kind == GuestKind.Lxc && SettingsService.Current.PreferXtermForLxc));
+        => client.GetConsoleUri(Node, Kind, VmId, Name, Kind is null || (Kind == GuestKind.Lxc && SettingsService.Current.PreferXtermForLxc), Command);
 }
 
 public interface IConsoleSurface
@@ -264,6 +265,14 @@ public sealed class ConsoleWindow : Window
             Open.Remove(this);
             _view.Close();
         };
+    }
+
+    /// <summary>Closes every console window (automatic disconnect).</summary>
+    public static int OpenCount => Open.Count;
+
+    public static void CloseAll()
+    {
+        foreach (var window in Open.ToList()) window.Close();
     }
 
     public static void Show(Session session, ConsoleTarget target)

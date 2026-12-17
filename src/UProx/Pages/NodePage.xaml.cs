@@ -21,6 +21,13 @@ public sealed partial class NodePage : Page
     private bool _loading;
     private string _tab = "summary";
 
+    // The open section is remembered while the app runs (as on the datacenter page).
+    private static string _lastMain = "summary";
+    private static readonly Dictionary<string, string> LastSub = new();
+    private List<Datacenter.Section> _sections = new();
+    private Datacenter.Section? _current;
+    private bool _building;
+
     public NodePage()
     {
         InitializeComponent();
@@ -40,6 +47,7 @@ public sealed partial class NodePage : Page
 
         _session.ResourcesUpdated += OnResourcesUpdated;
         UpdateHeader();
+        BuildMenu();
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(Math.Max(2, SettingsService.Current.RefreshSeconds));
@@ -83,9 +91,6 @@ public sealed partial class NodePage : Page
                     await LoadStatusAsync();
                     if (DateTime.Now - _lastNotes > TimeSpan.FromSeconds(60)) await LoadNotesAsync();
                     if (DateTime.Now - _lastRrd > TimeSpan.FromSeconds(60)) await LoadRrdAsync();
-                    break;
-                case "services":
-                    await LoadServicesAsync();
                     break;
             }
         }
@@ -167,50 +172,6 @@ public sealed partial class NodePage : Page
         }, ChartFormat.Rate);
     }
 
-    private async Task LoadNetworkAsync()
-    {
-        try
-        {
-            var list = await _session!.Client.GetNodeNetworkAsync(_node);
-            NetworkList.ItemsSource = list.OrderBy(n => n.Iface).Select(n => new NetworkRow(n)).ToList();
-        }
-        catch (Exception ex)
-        {
-            await Dialogs.ErrorAsync(XamlRoot, L.T("Не удалось загрузить сетевые интерфейсы", "Cannot load network interfaces"), ex);
-        }
-    }
-
-    private async Task LoadServicesAsync()
-    {
-        var selected = (ServicesList.SelectedItem as ServiceRow)?.Service.Service;
-        var list = await _session!.Client.GetNodeServicesAsync(_node);
-        var rows = list.OrderBy(s => s.Name ?? s.Service).Select(s => new ServiceRow(s)).ToList();
-        ServicesList.ItemsSource = rows;
-        ServicesList.SelectedItem = rows.FirstOrDefault(r => r.Service.Service == selected);
-    }
-
-    private async void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
-    {
-        _tab = sender.SelectedItem?.Tag as string ?? "summary";
-        SummaryPanel.Visibility = _tab == "summary" ? Visibility.Visible : Visibility.Collapsed;
-        NetworkPanel.Visibility = _tab == "network" ? Visibility.Visible : Visibility.Collapsed;
-        ServicesPanel.Visibility = _tab == "services" ? Visibility.Visible : Visibility.Collapsed;
-        ConsolePanel.Visibility = _tab == "console" ? Visibility.Visible : Visibility.Collapsed;
-        if (_session is null) return;
-        if (_tab == "console")
-        {
-            _console ??= new ConsoleTab(() => ResourceActions.NodeShellTarget(_node));
-            ConsolePanel.Content ??= _console;
-            _console.Activate();
-        }
-        else if (_tab == "network") await LoadNetworkAsync();
-        else
-        {
-            _lastRrd = DateTime.MinValue;
-            await RefreshAsync();
-        }
-    }
-
     private async void Timeframe_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_session is null || !IsLoaded) return;
@@ -224,35 +185,107 @@ public sealed partial class NodePage : Page
         }
     }
 
-    private void ServicesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        var has = ServicesList.SelectedItem is ServiceRow;
-        ServiceStart.IsEnabled = ServiceStop.IsEnabled = ServiceRestart.IsEnabled = has;
-    }
-
-    private async void ServiceAction_Click(object sender, RoutedEventArgs e)
-    {
-        if (ServicesList.SelectedItem is not ServiceRow row || sender is not Button { Tag: string action }) return;
-        var verb = action switch { "start" => L.T("Запустить", "Start"), "stop" => L.T("Остановить", "Stop"), _ => L.T("Перезапустить", "Restart") };
-        if (!await Dialogs.ConfirmAsync(XamlRoot, L.T($"{verb} службу?", $"{verb} service?"), L.T($"{verb} службу {row.Name} на узле {_node}?", $"{verb} service {row.Name} on node {_node}?"), verb, action == "stop"))
-            return;
-        try
-        {
-            var upid = await _session!.Client.NodeServiceActionAsync(_node, row.Service.Service, action);
-            _session.NotifyTaskStarted(upid);
-            await Task.Delay(1500);
-            await LoadServicesAsync();
-        }
-        catch (Exception ex)
-        {
-            await Dialogs.ErrorAsync(XamlRoot, L.T("Не удалось выполнить действие", "Action failed"), ex);
-        }
-    }
-
     private ConsoleTab? _console;
 
     private void Shell_Click(object sender, RoutedEventArgs e)
-        => Tabs.SelectedItem = Tabs.Items.First(i => (i.Tag as string) == "console");
+        => MainMenu.SelectedItem = MainMenu.Items.First(i => (i.Tag as Datacenter.Section)?.Key == Datacenter.Sections.NodeShellKey);
+
+    #region Menu
+
+    private void BuildMenu()
+    {
+        _building = true;
+        _sections = Datacenter.Sections.BuildNode(_node);
+        MainMenu.Items.Clear();
+        foreach (var s in _sections)
+        {
+            var item = new SelectorBarItem { Text = s.Title, Tag = s };
+            if (!string.IsNullOrEmpty(s.Glyph)) item.Icon = new FontIcon { Glyph = s.Glyph };
+            MainMenu.Items.Add(item);
+        }
+        _building = false;
+        var selected = MainMenu.Items.FirstOrDefault(i => (i.Tag as Datacenter.Section)?.Key == _lastMain) ?? MainMenu.Items[1];
+        MainMenu.SelectedItem = selected;
+        selected.StartBringIntoView();
+    }
+
+    private void MainMenu_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_building || sender.SelectedItem?.Tag is not Datacenter.Section s) return;
+        _lastMain = s.Key;
+        if (s.Children.Count > 0)
+        {
+            _building = true;
+            SubMenu.Items.Clear();
+            foreach (var c in s.Children) SubMenu.Items.Add(new SelectorBarItem { Text = c.Title, Tag = c });
+            _building = false;
+            SubMenuScroll.Visibility = Visibility.Visible;
+            var key = LastSub.GetValueOrDefault(s.Key);
+            SubMenu.SelectedItem = SubMenu.Items.FirstOrDefault(i => (i.Tag as Datacenter.Section)?.Key == key) ?? SubMenu.Items[0];
+        }
+        else
+        {
+            SubMenuScroll.Visibility = Visibility.Collapsed;
+            Show(s);
+        }
+    }
+
+    private void SubMenu_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_building || sender.SelectedItem?.Tag is not Datacenter.Section s) return;
+        LastSub[_lastMain] = s.Key;
+        Show(s);
+    }
+
+    /// <summary>Summary and Shell are panels of this page; every other section is created on demand.</summary>
+    private async void Show(Datacenter.Section s)
+    {
+        if (_current == s) return;
+        _current = s;
+        _tab = s.Key;
+        var isSummary = s.Key == "summary";
+        var isShell = s.Key == Datacenter.Sections.NodeShellKey;
+        SummaryPanel.Visibility = isSummary ? Visibility.Visible : Visibility.Collapsed;
+        ConsolePanel.Visibility = isShell ? Visibility.Visible : Visibility.Collapsed;
+        SectionHost.Visibility = !isSummary && !isShell ? Visibility.Visible : Visibility.Collapsed;
+        SectionHost.Content = null;
+        if (_session is null) return;
+
+        if (isShell)
+        {
+            _console ??= new ConsoleTab(() => ResourceActions.NodeShellTarget(_node));
+            ConsolePanel.Content ??= _console;
+            _console.Activate();
+        }
+        else if (isSummary)
+        {
+            _lastRrd = DateTime.MinValue;
+            await RefreshAsync();
+        }
+        else if (s.Create != null)
+        {
+            try
+            {
+                SectionHost.Content = s.Create();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Node section {s.Key}", ex);
+                SectionHost.Content = new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error, Message = ex.Message };
+            }
+        }
+    }
+
+    /// <summary>Mouse wheel scrolls the menu horizontally.</summary>
+    private void MenuScroll_PointerWheelChanged(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is not ScrollViewer sv || sv.ScrollableWidth <= 0) return;
+        var delta = e.GetCurrentPoint(sv).Properties.MouseWheelDelta;
+        sv.ChangeView(sv.HorizontalOffset - delta, null, null, false);
+        e.Handled = true;
+    }
+
+    #endregion
 
     private async void Reboot_Click(object sender, RoutedEventArgs e) => await ResourceActions.NodePowerAsync(XamlRoot, _node, "reboot");
 

@@ -33,6 +33,7 @@
 - **Several servers.** A hamburger menu, like the one in Windows Calculator, lists saved connections. With a remembered password, switching to another server takes one click. Passwords and token secrets are kept in Windows Credential Manager.
 - **Resource tree.** Nodes, VMs, containers and storages, with search, sorting (by VMID, name or type), a context menu and auto-refresh.
 - **Tag colours.** Tags are shown in colour, as in the Proxmox VE 7.3+ web UI: circles, dense, full or hidden. Colour overrides, order and case sensitivity are set in Datacenter → Options → Tag colors. On older servers tags stay plain.
+- **Tags in the tree.** In Settings → Tags in the tree you choose how this UProx draws tags next to guests: as in the datacenter settings (the default), circles or bars (colour only), labels with the tag text, or hidden; small, medium or large; right or left of the VMID and name.
 - **Datacenter.** The full web UI menu, laid out horizontally, with sub-items in a second row:
   - Search, Summary, Notes, Cluster, Ceph, Options, Storage, Backup, Replication;
   - Permissions: ACL, users, API tokens, two-factor, groups, pools, roles, realms;
@@ -44,13 +45,15 @@
   - start, shutdown, reboot, stop, pause, reset;
   - an embedded console in a tab or a separate window: noVNC or xterm.js through WebView2, or a built-in VNC client that needs no browser at all;
   - IP addresses and RRD charts;
-  - hardware and options editing, including network devices (bridge, VLAN, MAC, firewall, rate limit, MTU, and for containers static or DHCP IP, gateway and DNS);
+  - hardware and options in the order of the PVE web UI (VM: Hardware, Options; container: Resources, Network, DNS, Options), with defaults for options that are not set and changes that wait for a restart marked; a double-click edits any row: memory and ballooning, processors, BIOS, display, machine, SCSI controller, disks (cache, discard, SSD, IO thread, grow), CD/DVD (ISO, host drive, none), network devices (bridge, VLAN, MAC, firewall, rate limit, MTU, and for containers static or DHCP IP, gateway and DNS), boot order, hotplug, guest agent, SMBIOS, mount points, container features and the rest; disks can be detached, unused disks attached or removed;
   - snapshots and backups (create, restore, delete), clone, migrate, delete.
 - **Notes.** Datacenter, node, VM and container notes appear on their Summary pages and support Markdown (headings, emphasis, lists, task lists, tables, code, links), as in the PVE web UI. Code blocks are highlighted for bash, Python, JavaScript/TypeScript, JSON, YAML, PowerShell and diff (```bash and so on). A click on the notes opens the editor with a preview and a Markdown cheat sheet, each of which can be shown or hidden.
-- **Nodes.** Load, details, charts, network, services, an embedded Shell, reboot and shutdown, bulk start and stop.
+- **Nodes.** A horizontal menu like the node menu in the PVE web UI: Search, Summary (load, details, charts), Notes, Shell; System (services, network with apply and revert, certificates, DNS, hosts, options, time, system log); Updates (package list, upgrade in a console, changelog) and repositories; Firewall (rules, options, log); Disks (S.M.A.R.T., GPT initialization, wipe, LVM, LVM-Thin, directory, ZFS); Ceph; Replication; Task history; Subscription. Reboot and shutdown, bulk start and stop.
 - **Storage.** Usage and content. Upload of ISO images, container templates, VM import images (.qcow2, .raw, .vmdk, .ova) and backups; download from a URL straight to the node; saving any file-based volume (backups, ISO images, templates, disk images) to this computer. The Proxmox API cannot send files or accept backups, so those two go directly to the node over SFTP (SSH), with the node key confirmed on first use.
 - **Tasks.** The cluster task log with a live task log and a stop button.
 - **Interface.** Russian and English, light and dark themes, both switchable in Settings. The app theme may differ from the Windows one.
+- **Automatic disconnect.** In Settings → Connection UProx can disconnect after N minutes without keyboard or mouse input in its windows, and after N minutes in which the server does not answer. Both are off by default (0). On disconnect the console windows close and the login screen opens.
+- **Updates.** UProx checks the latest release on GitHub (once a day by default; the interval goes from one hour to one week in Settings → Updates) and shows a bar with the new version, its release notes and an **Update** button. That one button downloads the file, checks its SHA-256 against the checksum GitHub gives, closes UProx, installs the new version in the same folder and scope (just me: no administrator rights; all users: the UAC prompt) and starts it again. The portable build replaces its files and keeps the Data folder. By default UProx only notifies; it can also install updates by itself when it closes, or not check at all.
 
 ## Screenshots
 
@@ -92,11 +95,11 @@ If UProx is already installed for all users (version 0.2.0 from before this chan
 
 ```powershell
 # For all users (from an administrator prompt)
-msiexec /i UProx-0.2.0-win-x64.msi /qn
+msiexec /i UProx-0.2.1-win-x64.msi /qn
 # Just for the current user, no administrator rights
-msiexec /i UProx-0.2.0-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
+msiexec /i UProx-0.2.1-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
 # Uninstall
-msiexec /x UProx-0.2.0-win-x64.msi /qn
+msiexec /x UProx-0.2.1-win-x64.msi /qn
 ```
 
 Optional properties: `UPROXLANGUAGE=ru` (or `en`, `system`) sets the UProx language; without it the app keeps its own setting. `ProductLanguage=1049` (or `1033`) picks the installer language, e.g. for `/qb`.
@@ -173,6 +176,14 @@ To keep test settings apart from your real ones, set a separate data folder befo
 ```powershell
 $env:UPROX_DATA_DIR = "$PWD\test-data"
 .\src\UProx\bin\x64\Debug\net8.0-windows10.0.19041.0\UProx.exe
+```
+
+The update check can be tried against a stand-in for the GitHub API. It offers every file of a folder as a release asset, with its SHA-256; for the one-button update the folder needs `UProx-<version>-win-x64-portable.zip` (run a portable copy) or the MSI (run an installed copy). `--bad-digest` tests a wrong checksum:
+
+```powershell
+python tools\mock_update.py --dir release-files --version 9.9.9 --port 18080
+$env:UPROX_UPDATE_URL = "http://127.0.0.1:18080/latest"
+$env:UPROX_UPDATE_NORELAUNCH = "1"   # optional: do not start UProx again after the update
 ```
 
 ## Project structure

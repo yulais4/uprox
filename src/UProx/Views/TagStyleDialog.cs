@@ -151,6 +151,16 @@ public static class TagStyleDialog
             Style = (Style)Application.Current.Resources["LabelTextStyle"],
         });
         content.Children.Add(FormLayout.Row(shape, ordering));
+        if (SettingsService.Current.TreeTagShape != "server")
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = L.T("В этом UProx вид тегов в дереве задан в Параметрах → «Теги в дереве»; настройка здесь действует для веб-интерфейса и других клиентов.",
+                    "In this UProx the tree tag shape is set in Settings → Tags in the tree; the shape here applies to the web UI and other clients."),
+                TextWrapping = TextWrapping.Wrap,
+                Style = (Style)Application.Current.Resources["LabelTextStyle"],
+            });
+        }
         content.Children.Add(caseSensitive);
         content.Children.Add(FormLayout.Section(L.T("Свои цвета", "Color overrides")));
         content.Children.Add(list);

@@ -18,7 +18,7 @@
     <LangVersion>12</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\UProx.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>UProx</Product>
     <Description>Панель управления Proxmox VE</Description>
   </PropertyGroup>

@@ -36,7 +36,7 @@
                         Header="{l:Tr Ru='Интервал обновления, секунд', En='Refresh interval, seconds'}"
                         Maximum="300"
                         Minimum="2"
-                        SpinButtonPlacementMode="Compact"
+                        SpinButtonPlacementMode="Hidden"
                         ValueChanged="Refresh_ValueChanged" />
                     <RadioButtons x:Name="ConsoleRadios" Header="{l:Tr Ru='Консоль', En='Console'}" SelectionChanged="Console_SelectionChanged">
                         <RadioButton Content="{l:Tr Ru='Автоматически: веб-консоль Proxmox, если есть WebView2, иначе встроенный VNC', En='Automatic: Proxmox web console if WebView2 is installed, otherwise built-in VNC'}" Tag="auto" />
@@ -49,6 +49,118 @@
                         OffContent="{l:Tr Ru='Выкл.', En='Off'}"
                         OnContent="{l:Tr Ru='Вкл.', En='On'}"
                         Toggled="Xterm_Toggled" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Теги в дереве', En='Tags in the tree'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="16">
+                    <ComboBox
+                        x:Name="TagShapeBox"
+                        MinWidth="260"
+                        Header="{l:Tr Ru='Вид', En='Shape'}"
+                        SelectionChanged="TagShape_SelectionChanged">
+                        <ComboBoxItem Content="{l:Tr Ru='Как в настройках датацентра', En='As in the datacenter settings'}" Tag="server" />
+                        <ComboBoxItem Content="{l:Tr Ru='Кружки (только цвет)', En='Circles (color only)'}" Tag="circle" />
+                        <ComboBoxItem Content="{l:Tr Ru='Полоски (только цвет)', En='Bars (color only)'}" Tag="dense" />
+                        <ComboBoxItem Content="{l:Tr Ru='Метки с подписью', En='Labels with text'}" Tag="full" />
+                        <ComboBoxItem Content="{l:Tr Ru='Не показывать', En='Hide'}" Tag="none" />
+                    </ComboBox>
+                    <ComboBox
+                        x:Name="TagSizeBox"
+                        MinWidth="260"
+                        Header="{l:Tr Ru='Размер', En='Size'}"
+                        SelectionChanged="TagSize_SelectionChanged">
+                        <ComboBoxItem Content="{l:Tr Ru='Мелкие (как в веб-интерфейсе)', En='Small (as in the web UI)'}" Tag="small" />
+                        <ComboBoxItem Content="{l:Tr Ru='Средние', En='Medium'}" Tag="medium" />
+                        <ComboBoxItem Content="{l:Tr Ru='Крупные', En='Large'}" Tag="large" />
+                    </ComboBox>
+                    <RadioButtons x:Name="TagPositionRadios" Header="{l:Tr Ru='Где показывать', En='Position'}" SelectionChanged="TagPosition_SelectionChanged">
+                        <RadioButton Content="{l:Tr Ru='Справа от VMID и имени', En='Right of the VMID and name'}" Tag="right" />
+                        <RadioButton Content="{l:Tr Ru='Слева от VMID и имени', En='Left of the VMID and name'}" Tag="left" />
+                    </RadioButtons>
+                    <StackPanel Spacing="6">
+                        <TextBlock Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='Пример', En='Preview'}" />
+                        <StackPanel x:Name="TagPreview" Orientation="Horizontal" Spacing="10" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Подключение', En='Connection'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="16">
+                    <StackPanel Spacing="4">
+                        <NumberBox
+                            x:Name="IdleBox"
+                            Width="260"
+                            HorizontalAlignment="Left"
+                            Header="{l:Tr Ru='Отключаться при бездействии, минут', En='Disconnect when idle, minutes'}"
+                            Maximum="1440"
+                            Minimum="0"
+                            SpinButtonPlacementMode="Hidden"
+                            ValueChanged="Idle_ValueChanged" />
+                        <TextBlock
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="{l:Tr Ru='0 — не отключаться. Бездействие — ни одного нажатия клавиши и движения мыши в окнах UProx, включая окна консоли.',
+                                        En='0 — never. Idle means no key presses or mouse moves in UProx windows, console windows included.'}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <NumberBox
+                            x:Name="OfflineBox"
+                            Width="260"
+                            HorizontalAlignment="Left"
+                            Header="{l:Tr Ru='Отключаться, если сервер не отвечает, минут', En='Disconnect when the server does not answer, minutes'}"
+                            Maximum="1440"
+                            Minimum="0"
+                            SpinButtonPlacementMode="Hidden"
+                            ValueChanged="Offline_ValueChanged" />
+                        <TextBlock
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="{l:Tr Ru='0 — повторять попытки, пока связь не появится.',
+                                        En='0 — keep retrying until the connection is back.'}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock
+                        Style="{StaticResource LabelTextStyle}"
+                        Text="{l:Tr Ru='При отключении окна консоли закрываются и открывается экран входа.',
+                                    En='On disconnect, console windows close and the login screen opens.'}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{l:Tr Ru='Обновления', En='Updates'}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="16">
+                    <ComboBox
+                        x:Name="UpdateModeBox"
+                        MinWidth="260"
+                        Header="{l:Tr Ru='Новые версии UProx', En='New UProx versions'}"
+                        SelectionChanged="UpdateMode_SelectionChanged">
+                        <ComboBoxItem Content="{l:Tr Ru='Проверять и уведомлять', En='Check and notify'}" Tag="notify" />
+                        <ComboBoxItem Content="{l:Tr Ru='Проверять и устанавливать при выходе из UProx', En='Check and install when UProx closes'}" Tag="auto" />
+                        <ComboBoxItem Content="{l:Tr Ru='Не проверять', En='Do not check'}" Tag="off" />
+                    </ComboBox>
+                    <ComboBox
+                        x:Name="UpdateIntervalBox"
+                        MinWidth="260"
+                        Header="{l:Tr Ru='Проверять', En='Check'}"
+                        SelectionChanged="UpdateInterval_SelectionChanged" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="CheckUpdatesButton" Click="CheckUpdates_Click" Content="{l:Tr Ru='Проверить сейчас', En='Check now'}" />
+                        <Button
+                            x:Name="InstallUpdateButton"
+                            Click="InstallUpdate_Click"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Visibility="Collapsed" />
+                        <ProgressRing
+                            x:Name="UpdateRing"
+                            Width="20"
+                            Height="20"
+                            IsActive="False" />
+                    </StackPanel>
+                    <TextBlock x:Name="UpdateStatusText" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <TextBlock x:Name="UpdateHintText" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

@@ -388,3 +388,6 @@ public sealed class UrlMetadata
     public long? Size { get; set; }
     public string? Mimetype { get; set; }
 }
+
+/// <summary>An option with a change waiting for a restart: current value, new value, or removal.</summary>
+public sealed record PendingOption(string Key, string? Value, string? Pending, bool Delete);

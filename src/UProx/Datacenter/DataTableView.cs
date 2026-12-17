@@ -32,7 +32,7 @@ public sealed class DataTableView : UserControl
         _empty.Text = spec.EmptyText ?? L.T("Нет записей.", "No entries.");
         _list.ItemContainerStyle = (Style)Application.Current.Resources["TableListViewItemStyle"];
         _list.SelectionChanged += (_, _) => UpdateButtons();
-        _list.DoubleTapped += OnDoubleTapped;
+        RowOpen.Attach(_list, item => item is FrameworkElement { Tag: JsonElement row } ? OpenAsync(row) : Task.CompletedTask);
         _filter.TextChanged += (_, _) => Render();
 
         BuildHeader();
@@ -303,9 +303,14 @@ public sealed class DataTableView : UserControl
         await ReloadAsync();
     }
 
-    private async void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    /// <summary>Double-click or Enter on a row: the spec's Open, else the resource, else the edit form.</summary>
+    private async Task OpenAsync(JsonElement row)
     {
-        if (Selected is not { } row) return;
+        if (_spec.Open != null && Client != null)
+        {
+            await _spec.Open(new RowContext { Client = Client, Row = row, Rows = _rows, XamlRoot = XamlRoot });
+            return;
+        }
         if (_spec.OpenResource?.Invoke(row) is { } id)
         {
             ShellPage.Current?.SelectResource(id);

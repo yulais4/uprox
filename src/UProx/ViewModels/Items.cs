@@ -88,21 +88,39 @@ public sealed class NodeRow : Observable
     }
 }
 
-public sealed class GuestRow
+/// <summary>
+/// A row of "All guests". Updated in place on every refresh (see <see cref="Helpers.CollectionSync"/>), so the
+/// list keeps its rows instead of rebuilding them, which made it jump.
+/// </summary>
+public sealed class GuestRow : Observable
 {
+    private string _title = "";
+    private string _kind = "";
+    private string _node = "";
+    private string _status = "";
+    private Brush _statusBrush = StatusBrushes.Stopped;
+    private string _cpu = "";
+    private string _mem = "";
+    private string _uptime = "";
+
     public string Id { get; }
-    public string Title { get; }
-    public string Kind { get; }
-    public string Node { get; }
-    public string Status { get; }
-    public Brush StatusBrush { get; }
-    public string Cpu { get; }
-    public string Mem { get; }
-    public string Uptime { get; }
+    public string Title { get => _title; private set => Set(ref _title, value); }
+    public string Kind { get => _kind; private set => Set(ref _kind, value); }
+    public string Node { get => _node; private set => Set(ref _node, value); }
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    public Brush StatusBrush { get => _statusBrush; private set => Set(ref _statusBrush, value); }
+    public string Cpu { get => _cpu; private set => Set(ref _cpu, value); }
+    public string Mem { get => _mem; private set => Set(ref _mem, value); }
+    public string Uptime { get => _uptime; private set => Set(ref _uptime, value); }
 
     public GuestRow(ClusterResource r)
     {
         Id = r.Id;
+        Update(r);
+    }
+
+    public void Update(ClusterResource r)
+    {
         Title = string.IsNullOrEmpty(r.Name) ? $"{r.VmId}" : $"{r.VmId} ({r.Name})";
         Kind = r.Template ? L.T("Шаблон", "Template") : r.Type == "qemu" ? "VM" : "CT";
         Node = r.Node ?? "";
@@ -114,17 +132,27 @@ public sealed class GuestRow
     }
 }
 
-public sealed class KeyValueRow
+/// <summary>A row of the guest "Hardware and options" list. Key is a config key or a composite id such as "#cpu".</summary>
+public sealed class ConfigRow
 {
-    public string Key { get; }
-    public string Label { get; }
-    public string Value { get; }
+    public required string Key { get; init; }
+    public required string Label { get; init; }
+    /// <summary>Config keys behind the row, shown under the label.</summary>
+    public required string Keys { get; init; }
+    public required string Value { get; init; }
+    /// <summary>Value after a restart, or empty when nothing is pending.</summary>
+    public string Pending { get; init; } = "";
+    public Visibility PendingVisibility => Pending.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+}
 
-    public KeyValueRow(string key, string label, string value)
+/// <summary>A section of the guest config list (Hardware, Options, …).</summary>
+public sealed class ConfigGroup : List<ConfigRow>
+{
+    public string Title { get; }
+
+    public ConfigGroup(string title, IEnumerable<ConfigRow> rows) : base(rows)
     {
-        Key = key;
-        Label = label;
-        Value = value;
+        Title = title;
     }
 }
 
@@ -188,67 +216,5 @@ public sealed class VolumeRow : Observable
         Size = Fmt.Bytes(item.Size);
         Date = Fmt.UnixTime(item.CTime);
         Notes = item.Notes?.Split('\n').FirstOrDefault() ?? "";
-    }
-}
-
-public sealed class NetworkRow
-{
-    public string Name { get; }
-    public string Type { get; }
-    public string Active { get; }
-    public string Autostart { get; }
-    public string Ports { get; }
-    public string Cidr { get; }
-    public string Gateway { get; }
-    public string Comment { get; }
-
-    public NetworkRow(NetworkInterface n)
-    {
-        Name = n.Iface;
-        Type = n.Type switch
-        {
-            "bridge" => "Linux Bridge",
-            "bond" => "Linux Bond",
-            "eth" => L.T("Сетевая карта", "Network device"),
-            "vlan" => "Linux VLAN",
-            "OVSBridge" => "OVS Bridge",
-            "alias" => L.T("Псевдоним", "Alias"),
-            var t => t ?? "",
-        };
-        Active = n.Active ? L.T("Да", "Yes") : L.T("Нет", "No");
-        Autostart = n.Autostart ? L.T("Да", "Yes") : L.T("Нет", "No");
-        Ports = n.BridgePorts ?? "";
-        Cidr = string.Join("  ", new[] { n.Cidr, n.Cidr6 }.Where(s => !string.IsNullOrEmpty(s)));
-        Gateway = n.Gateway ?? "";
-        Comment = n.Comments?.Trim() ?? "";
-    }
-}
-
-public sealed class ServiceRow
-{
-    public NodeService Service { get; }
-    public string Name { get; }
-    public string Description { get; }
-    public string State { get; }
-    public Brush StateBrush { get; }
-
-    public ServiceRow(NodeService s)
-    {
-        Service = s;
-        Name = s.Name ?? s.Service;
-        Description = s.Desc ?? "";
-        State = (s.ActiveState ?? s.State) switch
-        {
-            "active" or "running" => L.T("Работает", "Running"),
-            "inactive" or "stopped" or "dead" => L.T("Остановлена", "Stopped"),
-            "failed" => L.T("Сбой", "Failed"),
-            var x => x ?? "",
-        };
-        StateBrush = (s.ActiveState ?? s.State) switch
-        {
-            "active" or "running" => StatusBrushes.Running,
-            "failed" => StatusBrushes.Error,
-            _ => StatusBrushes.Stopped,
-        };
     }
 }

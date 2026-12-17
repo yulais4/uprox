@@ -103,6 +103,8 @@
                 Target="[#UProxExe]"
                 WorkingDirectory="INSTALLFOLDER" />
       <RegistryValue Root="HKMU" Key="Software\UProx" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <!-- The update in UProx installs into this folder with the same scope (HKCU: just me, HKLM: all users). -->
+      <RegistryValue Root="HKMU" Key="Software\UProx" Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" />
     </Component>
 
     <!-- The UProx language chosen in the wizard; the stamp makes the app apply it once per install. -->

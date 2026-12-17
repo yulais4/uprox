@@ -178,6 +178,8 @@ public sealed class TableSpec
     public Func<RowContext, Task>? Delete { get; init; }
     public Func<JsonElement, string>? RowName { get; init; }
     public List<TableAction> Actions { get; init; } = new();
+    /// <summary>Double-click runs this (e.g. shows a task log); takes precedence over <see cref="OpenResource"/> and Edit.</summary>
+    public Func<RowContext, Task>? Open { get; init; }
     /// <summary>Double-click opens this resource in the tree (e.g. "qemu/100").</summary>
     public Func<JsonElement, string?>? OpenResource { get; init; }
     public string? EmptyText { get; init; }

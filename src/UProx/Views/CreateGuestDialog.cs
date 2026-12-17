@@ -51,7 +51,7 @@ internal static class FormLayout
         Value = value,
         Minimum = min,
         Maximum = max,
-        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
         HorizontalAlignment = HorizontalAlignment.Stretch,
     };
 

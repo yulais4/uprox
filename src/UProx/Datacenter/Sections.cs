@@ -21,7 +21,7 @@ public sealed class Section
 }
 
 /// <summary>The datacenter menu of the web UI (Search … Support) mapped to API views.</summary>
-public static class Sections
+public static partial class Sections
 {
     private static string T(string ru, string en) => L.T(ru, en);
 
@@ -180,12 +180,14 @@ public static class Sections
 
     #region Search / Cluster / Ceph
 
-    private static TableSpec Search() => new()
+    /// <param name="node">Only this node's resources (node menu → Search); null = the whole datacenter.</param>
+    private static TableSpec Search(string? node = null) => new()
     {
         Load = _ =>
         {
             var rows = (Session.Current?.Resources ?? Array.Empty<Core.Models.ClusterResource>())
                 .Where(r => r.Type is "node" or "qemu" or "lxc" or "storage")
+                .Where(r => node is null || r.Node == node)
                 .OrderBy(r => r.Type).ThenBy(r => r.VmId).ThenBy(r => r.Id)
                 .Select(r => J.Obj(
                     ("id", r.Id),
@@ -202,12 +204,13 @@ public static class Sections
                 .ToList();
             return Task.FromResult(new TableData { Rows = rows });
         },
-        Columns =
+        // Inside a node the host column would repeat the node's own name on every row.
+        Columns = new[]
         {
-            Col.F(T("Тип", "Type"), "type", 120), Col.F(T("Описание", "Description"), "desc", -2), Col.F(T("Состояние", "Status"), "status", 120),
-            Col.F(T("Диск", "Disk usage"), "disk", 90), Col.F(T("Память", "Memory usage"), "mem", 90), Col.F("CPU", "cpu", 140),
-            Col.F(T("Время работы", "Uptime"), "uptime", 120), Col.F(T("Узел", "Host"), "node", 110), Col.F(T("Пул", "Pool"), "pool", 90), Col.F(T("Теги", "Tags"), "tags"),
-        },
+            Col.F(T("Тип", "Type"), "type", 110), Col.F(T("Описание", "Description"), "desc", -2), Col.F(T("Состояние", "Status"), "status", 110),
+            Col.F(T("Диск", "Disk usage"), "disk", 70), Col.F(T("Память", "Memory usage"), "mem", 70), Col.F("CPU", "cpu", 130),
+            Col.F(T("Время работы", "Uptime"), "uptime", 110), node is null ? Col.F(T("Узел", "Host"), "node", 100) : null, Col.F(T("Пул", "Pool"), "pool", 80), Col.F(T("Теги", "Tags"), "tags"),
+        }.OfType<Col>().ToList(),
         OpenResource = r => J.S(r, "id"),
         Info = T("Введите текст в поле «Фильтр». Двойной щелчок открывает ресурс.", "Type in the Filter box. Double-click opens the resource."),
     };
@@ -233,11 +236,11 @@ public static class Sections
         OpenResource = r => $"node/{J.S(r, "name")}",
     };
 
-    private static TableSpec Ceph() => new()
+    private static TableSpec Ceph(string path = "cluster/ceph/status", Func<ProxmoxApiException, string?>? mapError = null) => new()
     {
         Load = async client =>
         {
-            var s = await client.GetAsync<JsonElement>("cluster/ceph/status");
+            var s = await client.GetAsync<JsonElement>(path);
             JsonElement Sub(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) ? v : default;
             var health = Sub(s, "health");
             var osd = Sub(s, "osdmap");
@@ -261,7 +264,7 @@ public static class Sections
             return new TableData { Rows = rows };
         },
         Columns = { Col.F(T("Параметр", "Item"), "k", 220), Col.F(T("Значение", "Value"), "v") },
-        MapError = ex => NotAvailable(ex, "Ceph не установлен или не настроен в этом кластере.", "Ceph is not installed or not configured in this cluster."),
+        MapError = mapError ?? (ex => NotAvailable(ex, "Ceph не установлен или не настроен в этом кластере.", "Ceph is not installed or not configured in this cluster.")),
     };
 
     #endregion
@@ -984,9 +987,10 @@ public static class Sections
         Comment(),
     };
 
-    private static TableSpec FirewallRules() => new()
+    /// <param name="basePath">"cluster/firewall" or "nodes/{node}/firewall".</param>
+    private static TableSpec FirewallRules(string basePath = "cluster/firewall") => new()
     {
-        Load = ListOf("cluster/firewall/rules", orderBy: r => J.D(r, "pos")),
+        Load = ListOf($"{basePath}/rules", orderBy: r => J.D(r, "pos")),
         Columns =
         {
             Col.F("#", "pos", 40), Col.Bool(T("Вкл.", "On"), "enable", 60), Col.F(T("Тип", "Type"), "type", 60), Col.F(T("Действие", "Action"), "action", 90),
@@ -994,11 +998,11 @@ public static class Sections
             Col.F(T("Назначение", "Destination"), "dest", -1), Col.F(T("Протокол", "Protocol"), "proto", 80), Col.F(T("Порт", "D.Port"), "dport", 80),
             Col.F(T("Комментарий", "Comment"), "comment", -1),
         },
-        Create = { new FormSpec { Title = T("Новое правило", "Add Rule"), Fields = RuleFields(), Submit = Post("cluster/firewall/rules") } },
-        Edit = row => new FormSpec { Title = T($"Правило #{J.S(row, "pos")}", $"Rule #{J.S(row, "pos")}"), Fields = RuleFields(), Submit = Put(r => $"cluster/firewall/rules/{J.S(r, "pos")}") },
-        Delete = DeleteAt(r => $"cluster/firewall/rules/{J.S(r, "pos")}"),
+        Create = { new FormSpec { Title = T("Новое правило", "Add Rule"), Fields = RuleFields(), Submit = Post($"{basePath}/rules") } },
+        Edit = row => new FormSpec { Title = T($"Правило #{J.S(row, "pos")}", $"Rule #{J.S(row, "pos")}"), Fields = RuleFields(), Submit = Put(r => $"{basePath}/rules/{J.S(r, "pos")}") },
+        Delete = DeleteAt(r => $"{basePath}/rules/{J.S(r, "pos")}"),
         RowName = r => $"#{J.S(r, "pos")} {J.S(r, "type")} {J.S(r, "action")} {J.S(r, "macro")}{J.S(r, "dport")}",
-        Actions = { Toggle("enable", r => $"cluster/firewall/rules/{J.S(r, "pos")}", inverted: false) },
+        Actions = { Toggle("enable", r => $"{basePath}/rules/{J.S(r, "pos")}", inverted: false) },
     };
 
     private static TableSpec FirewallGroups() => new()

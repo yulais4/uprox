@@ -12,6 +12,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -63,15 +64,36 @@
             </CommandBar>
         </Grid>
 
-        <SelectorBar x:Name="Tabs" Grid.Row="1" Margin="0,4,0,4" SelectionChanged="Tabs_SelectionChanged">
-            <SelectorBarItem IsSelected="True" Tag="summary" Text="{l:Tr Ru='Сводка', En='Summary'}" />
-            <SelectorBarItem Tag="network" Text="{l:Tr Ru='Сеть', En='Network'}" />
-            <SelectorBarItem Tag="services" Text="{l:Tr Ru='Службы', En='Services'}" />
-            <SelectorBarItem Tag="console" Text="Shell" />
-        </SelectorBar>
+        <!-- Node menu (vertical in the web UI, horizontal here) -->
+        <ScrollViewer
+            x:Name="MenuScroll"
+            Grid.Row="1"
+            Margin="0,4,0,0"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            PointerWheelChanged="MenuScroll_PointerWheelChanged"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled">
+            <SelectorBar x:Name="MainMenu" SelectionChanged="MainMenu_SelectionChanged" />
+        </ScrollViewer>
+
+        <ScrollViewer
+            x:Name="SubMenuScroll"
+            Grid.Row="2"
+            Margin="16,0,0,0"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            PointerWheelChanged="MenuScroll_PointerWheelChanged"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            Visibility="Collapsed">
+            <SelectorBar x:Name="SubMenu" SelectionChanged="SubMenu_SelectionChanged" />
+        </ScrollViewer>
+
+        <ContentPresenter x:Name="SectionHost" Grid.Row="3" Margin="8,4,8,16" Visibility="Collapsed" />
 
         <!-- Summary -->
-        <ScrollViewer x:Name="SummaryPanel" Grid.Row="2">
+        <ScrollViewer x:Name="SummaryPanel" Grid.Row="3" Visibility="Collapsed">
             <StackPanel Padding="8,0,8,16" Spacing="12">
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
@@ -149,112 +171,7 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Network -->
-        <Border x:Name="NetworkPanel" Grid.Row="2" Margin="8,0,8,16" Padding="0,12,0,4" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <Grid Padding="28,0,28,6" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="120" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="70" />
-                        <ColumnDefinition Width="90" />
-                        <ColumnDefinition Width="140" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Имя', En='Name'}" />
-                    <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Тип', En='Type'}" />
-                    <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Активен', En='Active'}" />
-                    <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Автозапуск', En='Autostart'}" />
-                    <TextBlock Grid.Column="4" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Порты', En='Ports/Slaves'}" />
-                    <TextBlock Grid.Column="5" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Адрес (CIDR)', En='CIDR'}" />
-                    <TextBlock Grid.Column="6" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Шлюз', En='Gateway'}" />
-                    <TextBlock Grid.Column="7" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Комментарий', En='Comment'}" />
-                </Grid>
-                <ListView x:Name="NetworkList" Grid.Row="1" ItemContainerStyle="{StaticResource TableListViewItemStyle}" SelectionMode="None">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:NetworkRow">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="70" />
-                                    <ColumnDefinition Width="90" />
-                                    <ColumnDefinition Width="140" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{x:Bind Name}" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Type}" />
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Active}" />
-                                <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{x:Bind Autostart}" />
-                                <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Ports}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="5" VerticalAlignment="Center" IsTextSelectionEnabled="True" Text="{x:Bind Cidr}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Gateway}" />
-                                <TextBlock Grid.Column="7" VerticalAlignment="Center" Text="{x:Bind Comment}" TextTrimming="CharacterEllipsis" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Grid>
-        </Border>
-
-        <!-- Services -->
-        <Border x:Name="ServicesPanel" Grid.Row="2" Margin="8,0,8,16" Padding="0,8,0,4" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <StackPanel Margin="12,0,12,8" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="ServiceStart" Click="ServiceAction_Click" Content="{l:Tr Ru='Запустить', En='Start'}" IsEnabled="False" Tag="start" />
-                    <Button x:Name="ServiceStop" Click="ServiceAction_Click" Content="{l:Tr Ru='Остановить', En='Stop'}" IsEnabled="False" Tag="stop" />
-                    <Button x:Name="ServiceRestart" Click="ServiceAction_Click" Content="{l:Tr Ru='Перезапустить', En='Restart'}" IsEnabled="False" Tag="restart" />
-                </StackPanel>
-                <Grid Grid.Row="1" Padding="28,0,28,6" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="200" />
-                        <ColumnDefinition Width="130" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Служба', En='Service'}" />
-                    <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Состояние', En='Status'}" />
-                    <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Описание', En='Description'}" />
-                </Grid>
-                <ListView
-                    x:Name="ServicesList"
-                    Grid.Row="2"
-                    ItemContainerStyle="{StaticResource TableListViewItemStyle}"
-                    SelectionChanged="ServicesList_SelectionChanged"
-                    SelectionMode="Single">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ServiceRow">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="200" />
-                                    <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{x:Bind Name}" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
-                                    <Ellipse Width="8" Height="8" Fill="{x:Bind StateBrush}" />
-                                    <TextBlock Text="{x:Bind State}" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Description}" TextTrimming="CharacterEllipsis" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Grid>
-        </Border>
         <!-- Console -->
-        <ContentPresenter x:Name="ConsolePanel" Grid.Row="2" Margin="8,0,8,16" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />
+        <ContentPresenter x:Name="ConsolePanel" Grid.Row="3" Margin="8,4,8,16" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />
     </Grid>
 </Page>

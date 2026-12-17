@@ -43,6 +43,8 @@ public sealed partial class ShellPage : Page
             SettingsService.Save();
         };
         TasksSplitter.Dragged += (_, d) => TasksBody.Height = Math.Clamp(TasksBody.Height - d, 90, 700);
+        RowOpen.Attach(TasksList, item => item is TaskItem task ? TaskLogDialog.ShowAsync(XamlRoot, task.Upid, task.Description) : Task.CompletedTask,
+            L.T("Журнал задачи", "View task log"));
     }
 
     private static Session S => Session.Current!;
@@ -96,7 +98,8 @@ public sealed partial class ShellPage : Page
         Shutdown();
     }
 
-    private void Shutdown()
+    /// <summary>Stops the timers and drops the page content; also called by <see cref="MainWindow.EndSession"/>.</summary>
+    public void Shutdown()
     {
         _active = false;
         _refreshTimer?.Stop();
@@ -180,6 +183,7 @@ public sealed partial class ShellPage : Page
             UpdateTree();
             S.PublishResources(resources);
             ConnectionBar.IsOpen = false;
+            SessionGuard.ReportOnline();
 
             try
             {
@@ -196,7 +200,10 @@ public sealed partial class ShellPage : Page
         }
         catch (Exception ex)
         {
-            ConnectionBar.Message = Dialogs.Describe(ex) + L.T(" Повторная попытка через несколько секунд…", " Retrying in a few seconds…");
+            SessionGuard.ReportOffline();
+            var left = SessionGuard.OfflineMinutesLeft();
+            ConnectionBar.Message = Dialogs.Describe(ex) + L.T(" Повторная попытка через несколько секунд…", " Retrying in a few seconds…")
+                + (left is { } m ? L.T($" Если связь не появится, подключение закроется через {m} мин.", $" Without a connection, UProx disconnects in {m} min.") : "");
             ConnectionBar.IsOpen = true;
         }
         finally
@@ -404,12 +411,6 @@ public sealed partial class ShellPage : Page
         RunningTasksText.Text = running > 0 ? L.T($"выполняется: {running}", $"running: {running}") : "";
     }
 
-    private async void TasksList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        var task = (e.OriginalSource as FrameworkElement)?.DataContext as TaskItem ?? TasksList.SelectedItem as TaskItem;
-        if (task != null) await TaskLogDialog.ShowAsync(XamlRoot, task.Upid, task.Description);
-    }
-
     private void TasksToggle_Click(object sender, RoutedEventArgs e)
     {
         var open = TasksToggle.IsChecked == true;
@@ -442,12 +443,5 @@ public sealed partial class ShellPage : Page
     private async void CreateCt_Click(object sender, RoutedEventArgs e)
         => await CreateGuestDialog.ShowAsync(XamlRoot, GuestKind.Lxc, SelectedNode);
 
-    private void Logout_Click(object sender, RoutedEventArgs e)
-    {
-        Shutdown();
-        Session.Current?.Client.Logout();
-        Session.Current?.Dispose();
-        Session.Current = null;
-        App.MainWindow.NavigateToLogin();
-    }
+    private void Logout_Click(object sender, RoutedEventArgs e) => App.MainWindow.EndSession();
 }

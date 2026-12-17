@@ -105,6 +105,24 @@ public sealed class AppSettings
     public string? InstallerLanguageStamp { get; set; }
     /// <summary>"system", "light" or "dark".</summary>
     public string Theme { get; set; } = "system";
+    /// <summary>Disconnect after this many minutes without keyboard or mouse input in UProx windows; 0 = never.</summary>
+    public int IdleDisconnectMinutes { get; set; }
+    /// <summary>Disconnect when the server has not answered for this many minutes; 0 = keep retrying.</summary>
+    public int OfflineDisconnectMinutes { get; set; }
+    /// <summary>Tags in the tree: "server" (datacenter tag-style), "circle", "dense", "full" or "none".</summary>
+    public string TreeTagShape { get; set; } = "server";
+    /// <summary>Tag size in the tree: "small", "medium" or "large".</summary>
+    public string TreeTagSize { get; set; } = "small";
+    /// <summary>Tags left ("left") or right ("right") of the VMID and name in the tree.</summary>
+    public string TreeTagPosition { get; set; } = "right";
+    /// <summary>Updates: "off", "notify" (check and show a bar) or "auto" (also download and install when UProx closes).</summary>
+    public string UpdateMode { get; set; } = "notify";
+    /// <summary>Hours between update checks.</summary>
+    public int UpdateCheckHours { get; set; } = 24;
+    /// <summary>Last successful update check (UTC).</summary>
+    public DateTime? UpdateLastCheck { get; set; }
+    /// <summary>Version the user chose to skip: no bar for it, but newer ones show up.</summary>
+    public string? UpdateSkippedVersion { get; set; }
 }
 
 /// <summary>
