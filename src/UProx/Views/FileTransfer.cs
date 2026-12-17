@@ -112,7 +112,7 @@ public static partial class FileTransfer
         if (error != null) panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error, Message = error });
         var userBox = new TextBox { Header = L.T("Пользователь SSH", "SSH user"), Text = user };
         var passBox = new PasswordBox { Header = L.T("Пароль", "Password") };
-        var portBox = new NumberBox { Header = L.T("Порт SSH", "SSH port"), Value = port, Minimum = 1, Maximum = 65535, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
+        var portBox = new NumberBox { Header = L.T("Порт SSH", "SSH port"), Value = port, Minimum = 1, Maximum = 65535, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden, Width = 140, HorizontalAlignment = HorizontalAlignment.Left };
         var rememberBox = new CheckBox { Content = L.T("Запомнить пароль (в диспетчере учётных данных Windows)", "Remember password (in Windows Credential Manager)") };
         panel.Children.Add(userBox);
         panel.Children.Add(passBox);

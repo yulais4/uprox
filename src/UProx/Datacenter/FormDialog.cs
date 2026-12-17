@@ -50,7 +50,7 @@ public static class FormDialog
                         Header = header,
                         Value = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN,
                         PlaceholderText = f.Placeholder ?? "",
-                        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+                        SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden,
                     };
                     break;
                 case FieldKind.Combo:

@@ -190,10 +190,10 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Margin="12,0,12,8" Orientation="Horizontal" Spacing="8">
-                    <Button Click="EditConfig_Click">
+                    <Button x:Name="EditRowButton" Click="EditRow_Click" IsEnabled="False">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE70F;" />
-                            <TextBlock Text="{l:Tr Ru='Изменить основные параметры…', En='Edit main options…'}" />
+                            <TextBlock Text="{l:Tr Ru='Изменить…', En='Edit…'}" />
                         </StackPanel>
                     </Button>
                     <Button Click="AddNet_Click">
@@ -202,22 +202,10 @@
                             <TextBlock Text="{l:Tr Ru='Добавить сеть…', En='Add network device…'}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="EditNetButton" Click="EditNet_Click" IsEnabled="False">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon FontSize="14" Glyph="&#xE70F;" />
-                            <TextBlock Text="{l:Tr Ru='Изменить сеть…', En='Edit network device…'}" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="RemoveNetButton" Click="RemoveNet_Click" IsEnabled="False">
+                    <Button x:Name="RemoveRowButton" Click="RemoveRow_Click" IsEnabled="False">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                            <TextBlock Text="{l:Tr Ru='Удалить сеть', En='Remove network device'}" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="DnsButton" Click="Dns_Click" Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon FontSize="14" Glyph="&#xE774;" />
-                            <TextBlock Text="DNS…" />
+                            <TextBlock x:Name="RemoveRowText" Text="{l:Tr Ru='Удалить', En='Remove'}" />
                         </StackPanel>
                     </Button>
                     <Button Click="ReloadConfig_Click">
@@ -226,20 +214,33 @@
                             <TextBlock Text="{l:Tr Ru='Обновить', En='Reload'}" />
                         </StackPanel>
                     </Button>
+                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource LabelTextStyle}" Text="{l:Tr Ru='Двойной щелчок — изменить', En='Double-click to edit'}" />
                 </StackPanel>
-                <ListView x:Name="ConfigList" Grid.Row="1" DoubleTapped="ConfigList_DoubleTapped" ItemContainerStyle="{StaticResource TableListViewItemStyle}" SelectionChanged="ConfigList_SelectionChanged" SelectionMode="Single">
+                <ListView x:Name="ConfigList" Grid.Row="1" ItemContainerStyle="{StaticResource TableListViewItemStyle}" SelectionChanged="ConfigList_SelectionChanged" SelectionMode="Single">
+                    <ListView.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate x:DataType="vm:ConfigGroup">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListView.GroupStyle>
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:KeyValueRow">
+                        <DataTemplate x:DataType="vm:ConfigRow">
                             <Grid Padding="0,6" ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="260" />
+                                    <ColumnDefinition Width="300" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock FontWeight="SemiBold" Text="{x:Bind Label}" />
-                                    <TextBlock Style="{StaticResource LabelTextStyle}" Text="{x:Bind Key}" />
+                                    <TextBlock Style="{StaticResource LabelTextStyle}" Text="{x:Bind Keys}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontFamily="{StaticResource MonoFontFamily}" FontSize="13" IsTextSelectionEnabled="True" Text="{x:Bind Value}" TextWrapping="Wrap" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13" Text="{x:Bind Value}" TextWrapping="Wrap" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13" Foreground="{ThemeResource SystemFillColorCautionBrush}" Text="{x:Bind Pending}" TextWrapping="Wrap" Visibility="{x:Bind PendingVisibility}" />
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

@@ -63,7 +63,7 @@ public sealed partial class VncConsoleView : UserControl, IConsoleSurface
     {
         try
         {
-            var info = await _client.StartVncProxyAsync(_target.Node, _target.Kind, _target.VmId, _cts.Token);
+            var info = await _client.StartVncProxyAsync(_target.Node, _target.Kind, _target.VmId, _cts.Token, _target.Command);
             var ws = await _client.OpenVncWebSocketAsync(info, _cts.Token);
             var rfb = new RfbClient(ws);
             rfb.Resized += (_, _) => ScheduleRender();

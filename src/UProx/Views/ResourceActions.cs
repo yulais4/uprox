@@ -185,6 +185,10 @@ public static class ResourceActions
     public static ConsoleTarget NodeShellTarget(string node)
         => new(node, null, null, null, L.T($"Узел {node} — Shell", $"Node {node} — Shell"));
 
+    /// <summary>Node shell running the package upgrade (apt dist-upgrade), as the web UI's Updates → Upgrade.</summary>
+    public static ConsoleTarget NodeUpgradeTarget(string node)
+        => new(node, null, null, null, L.T($"Узел {node} — установка обновлений", $"Node {node} — upgrade"), "upgrade");
+
     public static async Task CloneAsync(XamlRoot root, ClusterResource r)
     {
         if (r.GuestKind is not { } kind || r.VmId is not { } vmid || r.Node is not { } node) return;
@@ -200,7 +204,7 @@ public static class ResourceActions
             return;
         }
 
-        var idBox = new NumberBox { Header = L.T("Новый ID", "New ID"), Value = nextId, Minimum = 100, Maximum = 999999999, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+        var idBox = new NumberBox { Header = L.T("Новый ID", "New ID"), Value = nextId, Minimum = 100, Maximum = 999999999, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
         var nameBox = new TextBox { Header = L.T("Имя", "Name"), Text = string.IsNullOrEmpty(r.Name) ? "" : r.Name + "-clone" };
         var full = new CheckBox { Content = L.T("Полное клонирование (независимая копия дисков)", "Full clone (independent copy of disks)"), IsChecked = !r.Template };
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };

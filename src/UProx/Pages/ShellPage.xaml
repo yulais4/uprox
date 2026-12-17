@@ -8,6 +8,25 @@
     xmlns:vm="using:UProx.ViewModels"
     Background="Transparent">
 
+    <Page.Resources>
+        <!--  Tags of a guest in the tree (Settings: shape, size, left or right of the name)  -->
+        <ItemsPanelTemplate x:Key="TreeTagsPanel">
+            <StackPanel Orientation="Horizontal" Spacing="3" />
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="TreeTagTemplate" x:DataType="vm:TagChip">
+            <Border
+                Width="{x:Bind Width}"
+                Height="{x:Bind Height}"
+                Padding="{x:Bind Padding}"
+                VerticalAlignment="Center"
+                Background="{x:Bind Background}"
+                CornerRadius="{x:Bind CornerRadius}"
+                ToolTipService.ToolTip="{x:Bind Text}">
+                <TextBlock FontSize="{x:Bind FontSize}" Foreground="{x:Bind Foreground}" Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" />
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -15,8 +34,9 @@
             <RowDefinition x:Name="TasksRow" Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Top bar (left padding leaves room for the menu button) -->
-        <Grid Padding="52,4,12,4" ColumnSpacing="8">
+        <!-- Top bar. Left padding leaves room for the menu button (y 6..42 in NavigationView): with 8 above and
+             below, the bar is centred on the button and the button's hover fill stays off the tree card. -->
+        <Grid Padding="52,8,12,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -152,28 +172,21 @@
                                             StrokeThickness="1"
                                             Visibility="{x:Bind DotVisibility}" />
                                     </Grid>
+                                    <ItemsControl
+                                        VerticalAlignment="Center"
+                                        IsTabStop="False"
+                                        ItemTemplate="{StaticResource TreeTagTemplate}"
+                                        ItemsPanel="{StaticResource TreeTagsPanel}"
+                                        ItemsSource="{x:Bind LeftTagChips, Mode=OneWay}"
+                                        Visibility="{x:Bind LeftTagsVisibility, Mode=OneWay}" />
                                     <TextBlock VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                    <ItemsControl VerticalAlignment="Center" IsTabStop="False" ItemsSource="{x:Bind TagChips, Mode=OneWay}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:TagChip">
-                                                <Border
-                                                    Width="{x:Bind Width}"
-                                                    Height="{x:Bind Height}"
-                                                    Padding="{x:Bind Padding}"
-                                                    VerticalAlignment="Center"
-                                                    Background="{x:Bind Background}"
-                                                    CornerRadius="{x:Bind CornerRadius}"
-                                                    ToolTipService.ToolTip="{x:Bind Text}">
-                                                    <TextBlock FontSize="11" Foreground="{x:Bind Foreground}" Text="{x:Bind Text}" Visibility="{x:Bind TextVisibility}" />
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <ItemsControl
+                                        VerticalAlignment="Center"
+                                        IsTabStop="False"
+                                        ItemTemplate="{StaticResource TreeTagTemplate}"
+                                        ItemsPanel="{StaticResource TreeTagsPanel}"
+                                        ItemsSource="{x:Bind RightTagChips, Mode=OneWay}"
+                                        Visibility="{x:Bind RightTagsVisibility, Mode=OneWay}" />
                                 </StackPanel>
                             </TreeViewItem>
                         </DataTemplate>
@@ -279,7 +292,6 @@
                 <ListView
                     x:Name="TasksList"
                     Grid.Row="1"
-                    DoubleTapped="TasksList_DoubleTapped"
                     IsItemClickEnabled="False"
                     ItemContainerStyle="{StaticResource TableListViewItemStyle}"
                     ItemsSource="{x:Bind Tasks}"

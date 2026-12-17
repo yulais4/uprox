@@ -50,6 +50,7 @@ add_task("qmstart", 101, "start failed: QEMU exited with code 1")
 
 
 configs = {}
+pending_cfg = {}  # vid -> {key: new value, or None to delete}; applied on the next start/stop/reboot
 created = []
 
 
@@ -60,10 +61,12 @@ def default_config(vid, g):
                 "ide2": "local:iso/debian-13.1.0-amd64-netinst.iso,media=cdrom", "ostype": "l26", "boot": "order=scsi0;ide2;net0",
                 "scsihw": "virtio-scsi-single", "onboot": 1, "agent": "1", "bios": "ovmf", "machine": "q35",
                 "efidisk0": f"local-lvm:vm-{vid}-disk-1,efitype=4m,size=4M", "description": "nginx reverse proxy\nhttps://web01.lan",
+                "unused0": f"local-lvm:vm-{vid}-disk-2", "serial0": "socket", "smbios1": "uuid=6f1c3a52-6b8e-4d4e-9a55-0c4e5b0e7a11",
                 "digest": "abc", "tags": g["tags"]}
     return {"hostname": g["name"], "memory": 512, "swap": 512, "cores": 1, "rootfs": f"local-lvm:vm-{vid}-disk-0,size=8G",
             "net0": "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:00:01,ip=dhcp,type=veth", "ostype": "debian", "arch": "amd64", "unprivileged": 1,
-            "features": "nesting=1", "onboot": 1, "digest": "abc", "tags": g["tags"]}
+            "features": "nesting=1", "onboot": 1, "digest": "abc", "tags": g["tags"],
+            "mp0": f"local-lvm:vm-{vid}-disk-1,mp=/srv/data,backup=1,size=20G"}
 
 
 def resources():
@@ -138,6 +141,22 @@ COLL = {
     "cluster/notifications/matchers": ("name", [{"name": "default-matcher", "target": "mail-to-root", "origin": "builtin"}]),
 }
 acl = [{"path": "/", "type": "user", "ugid": "ivan@pve", "roleid": "PVEAuditor", "propagate": 1}]
+COLL["nodes/pve/firewall/rules"] = ("pos", [{"pos": 0, "type": "in", "action": "ACCEPT", "macro": "SSH", "enable": 1, "comment": "node ssh"}])
+
+# ---- Node menu (System, Updates, Firewall, Disks, ...) ----
+net_ifaces = [{"iface": "vmbr0", "type": "bridge", "active": 1, "autostart": 1, "cidr": "192.168.1.10/24", "gateway": "192.168.1.1",
+               "bridge_ports": "enp3s0", "bridge_vlan_aware": 0, "comments": "LAN"},
+              {"iface": "enp3s0", "type": "eth", "active": 1, "autostart": 1}]
+node_dns = {"search": "home.lan", "dns1": "192.168.1.1", "dns2": "1.1.1.1"}
+node_hosts = {"data": "127.0.0.1 localhost.localdomain localhost\n192.168.1.10 pve.home.lan pve\n", "digest": "h1"}
+node_time = {"timezone": "Europe/Moscow"}
+node_fw_options = {"enable": 1, "log_level_in": "nolog"}
+apt_updates = [{"Package": "pve-manager", "OldVersion": "9.1.2", "Version": "9.1.3", "Title": "Proxmox Virtual Environment Management Tools", "Priority": "optional"},
+               {"Package": "proxmox-kernel-6.14", "OldVersion": "6.14.8-2", "Version": "6.14.11-1", "Title": "Latest Proxmox Kernel Image", "Priority": "optional"}]
+apt_repos = [{"Types": ["deb"], "URIs": ["http://deb.debian.org/debian"], "Suites": ["trixie", "trixie-updates"], "Components": ["main", "contrib"], "Enabled": True, "FileType": "sources"},
+             {"Types": ["deb"], "URIs": ["https://enterprise.proxmox.com/debian/pve"], "Suites": ["trixie"], "Components": ["pve-enterprise"], "Enabled": False, "FileType": "sources"}]
+node_disks = [{"devpath": "/dev/nvme0n1", "type": "nvme", "used": "LVM", "size": 1000204886016, "gpt": 1, "model": "Samsung SSD 980 PRO 1TB", "serial": "S5GXNX0R123456", "health": "PASSED", "wearout": 97},
+              {"devpath": "/dev/sda", "type": "hdd", "used": "", "size": 4000787030016, "gpt": 0, "model": "WDC WD40EFRX-68N32N0", "serial": "WD-WCC7K1234567", "health": "PASSED", "wearout": "N/A"}]
 
 
 def coll_route(m, p, f):
@@ -438,10 +457,8 @@ class H(BaseHTTPRequestHandler):
                               "boot-info": {"mode": "efi", "secureboot": 0}})
         if p == "nodes/pve/rrddata":
             return self.send(rrd("node"))
-        if p == "nodes/pve/network":
-            return self.send([{"iface": "vmbr0", "type": "bridge", "active": 1, "autostart": 1, "cidr": "192.168.1.10/24",
-                               "gateway": "192.168.1.1", "bridge_ports": "enp3s0", "comments": "LAN"},
-                              {"iface": "enp3s0", "type": "eth", "active": 1, "autostart": 1}])
+        if p == "nodes/pve/network" and m == "GET":
+            return self.send(net_ifaces)
         if p == "nodes/pve/services":
             return self.send([{"service": "pveproxy", "name": "pveproxy", "desc": "PVE API Proxy Server", "state": "running", "active-state": "active"},
                               {"service": "pvedaemon", "name": "pvedaemon", "desc": "PVE API Daemon", "state": "running", "active-state": "active"},
@@ -591,24 +608,83 @@ class H(BaseHTTPRequestHandler):
             if rest.startswith("status/") and m == "POST":
                 action = rest.split("/")[1]
                 g["status"] = "running" if action in ("start", "resume", "reboot") else "stopped" if action in ("stop", "shutdown") else g["status"]
+                if action in ("start", "stop", "shutdown", "reboot") and vid in configs:
+                    for k, v in pending_cfg.pop(vid, {}).items():
+                        if v is None:
+                            configs[vid].pop(k, None)
+                        else:
+                            configs[vid][k] = v
                 return self.send(add_task(("qm" if g["type"] == "qemu" else "vz") + action, vid))
             if rest == "rrddata":
                 return self.send(rrd("guest"))
-            if rest == "config":
+            if rest in ("config", "pending", "resize"):
                 if vid not in configs:
                     configs[vid] = default_config(vid, g)
+                cfg = configs[vid]
+                pend = pending_cfg.setdefault(vid, {})
+                # A running VM gets these changes only after a restart, as in Proxmox.
+                cold = g["type"] == "qemu" and g["status"] == "running"
+                cold_keys = {"memory", "balloon", "sockets", "cores", "cpu", "bios", "machine", "vga", "scsihw", "agent", "numa", "vcpus"}
+
+                def merged():
+                    out = dict(cfg)
+                    for k, v in pend.items():
+                        if v is None:
+                            out.pop(k, None)
+                        else:
+                            out[k] = v
+                    return out
+
+                if rest == "pending" and m == "GET":
+                    out = []
+                    for k in sorted(set(cfg) | set(pend)):
+                        item = {"key": k}
+                        if k in cfg:
+                            item["value"] = cfg[k]
+                        if k in pend:
+                            if pend[k] is None:
+                                item["delete"] = 1
+                            else:
+                                item["pending"] = pend[k]
+                        out.append(item)
+                    return self.send(out)
+                if rest == "resize" and m == "PUT":
+                    disk, size = f.get("disk", ""), f.get("size", "")
+                    if disk not in cfg or not re.fullmatch(r"\+\d+(\.\d+)?G", size):
+                        return self.send(None, 400, f"invalid disk or size: {disk} {size}")
+                    cur = re.search(r"size=(\d+)G", str(cfg[disk]))
+                    new = (int(cur.group(1)) if cur else 0) + int(float(size[1:-1]))
+                    cfg[disk] = re.sub(r"size=\d+G", f"size={new}G", str(cfg[disk])) if cur else f"{cfg[disk]},size={new}G"
+                    return self.send(add_task("resize", vid))
                 if m == "PUT":
-                    cfg = configs[vid]
-                    for k in f.get("delete", "").split(","):
-                        cfg.pop(k.strip(), None)
+                    for k in [x.strip() for x in f.get("delete", "").split(",") if x.strip()]:
+                        old = cfg.get(k)
+                        if cold and k in cold_keys:
+                            pend[k] = None
+                            continue
+                        cfg.pop(k, None)
+                        pend.pop(k, None)
+                        # A detached disk becomes an unused disk.
+                        if old and re.fullmatch(r"(scsi|virtio|sata|ide)\d+|mp\d+", k) and "media=cdrom" not in str(old):
+                            n = next(i for i in range(256) if f"unused{i}" not in cfg)
+                            cfg[f"unused{n}"] = str(old).split(",")[0]
                     for k, v in f.items():
                         if k in ("delete", "digest"):
                             continue
+                        if cold and k in cold_keys:
+                            pend[k] = v
+                            continue
                         cfg[k] = v
+                        # Attaching an unused disk removes it from the unused list.
+                        vol = str(v).split(",")[0]
+                        for u in [u for u in cfg if u.startswith("unused") and cfg[u] == vol and u != k]:
+                            cfg.pop(u)
                         if k == "name" or k == "hostname":
                             g["name"] = v
+                        if k == "tags":
+                            g["tags"] = v
                     return self.send(None)
-                return self.send(configs[vid])
+                return self.send(cfg if q.get("current") == "1" else merged())
             if rest == "snapshot":
                 if m == "POST":
                     snapshots.setdefault(vid, []).append({"name": f["snapname"], "description": f.get("description", ""), "snaptime": int(time.time()),
@@ -685,6 +761,94 @@ class H(BaseHTTPRequestHandler):
             return self.send(add_task("reloadnetworkall", ""))
         if p.startswith("cluster/notifications/targets/") and p.endswith("/test"):
             return self.send(None)
+        if p == "nodes/pve/network":
+            if m == "POST":
+                net_ifaces.append({k: v for k, v in f.items()})
+                return self.send(None)
+            if m == "PUT":
+                return self.send(add_task("srvreload", "networking"))
+            if m == "DELETE":
+                return self.send(None)
+        if p.startswith("nodes/pve/network/"):
+            name = p.split("/")[3]
+            if m == "PUT":
+                i = next(x for x in net_ifaces if x["iface"] == name)
+                for k in f.get("delete", "").split(","):
+                    i.pop(k, None)
+                i.update({k: v for k, v in f.items() if k != "delete"})
+            if m == "DELETE":
+                net_ifaces[:] = [x for x in net_ifaces if x["iface"] != name]
+            return self.send(None)
+        if p.startswith("nodes/pve/services/") and m == "POST":
+            return self.send(add_task("srv" + p.split("/")[4], p.split("/")[3]))
+        if p == "nodes/pve/certificates/info":
+            return self.send([{"filename": "pve-ssl.pem", "issuer": "/CN=Proxmox Virtual Environment/OU=abc/O=PVE Cluster Manager CA", "subject": "/OU=PVE Cluster Node/O=Proxmox Virtual Environment/CN=pve.home.lan",
+                               "notbefore": START - 86400 * 300, "notafter": START + 86400 * 400, "san": ["127.0.0.1", "pve.home.lan"], "fingerprint": "AB:CD:EF:01:23:45"},
+                              {"filename": "pve-root-ca.pem", "issuer": "/CN=Proxmox Virtual Environment", "subject": "/CN=Proxmox Virtual Environment",
+                               "notbefore": START - 86400 * 300, "notafter": START + 86400 * 3000, "san": [], "fingerprint": "12:34:56:78"}])
+        if p == "nodes/pve/dns":
+            if m == "PUT":
+                node_dns.clear()
+                node_dns.update(f)
+            return self.send(dict(node_dns))
+        if p == "nodes/pve/hosts":
+            if m == "POST":
+                node_hosts["data"] = f.get("data", "")
+                node_hosts["digest"] = "h" + str(random.randint(2, 999))
+                return self.send(None)
+            return self.send(dict(node_hosts))
+        if p == "nodes/pve/time":
+            if m == "PUT":
+                node_time["timezone"] = f["timezone"]
+            t = int(time.time())
+            return self.send({"timezone": node_time["timezone"], "time": t, "localtime": t + 3 * 3600})
+        if p == "nodes/pve/journal":
+            return self.send([f"Dec 17 10:{i // 60:02d}:{i % 60:02d} pve pvedaemon[1234]: <root@pam> mock log line {i}" for i in range(200)])
+        if p == "nodes/pve/apt/update":
+            if m == "POST":
+                return self.send(add_task("aptupdate", ""))
+            return self.send(apt_updates)
+        if p == "nodes/pve/apt/changelog":
+            return self.send(f"{q.get('name')} ({q.get('version')}) trixie; urgency=medium\n\n  * mock changelog entry\n")
+        if p == "nodes/pve/apt/repositories":
+            if m == "POST":
+                apt_repos[int(f["index"])]["Enabled"] = f["enabled"] == "1"
+                return self.send(None)
+            if m == "PUT":
+                apt_repos.append({"Types": ["deb"], "URIs": ["http://download.proxmox.com/debian/pve"], "Suites": ["trixie"], "Components": [f["handle"]], "Enabled": True})
+                return self.send(None)
+            return self.send({"digest": "r1", "errors": [], "files": [{"path": "/etc/apt/sources.list.d/debian.sources", "file-type": "sources", "repositories": apt_repos}],
+                              "infos": [{"path": "/etc/apt/sources.list.d/debian.sources", "index": "1", "kind": "warning", "message": "No Proxmox VE repository enabled, you do not get any updates!"}],
+                              "standard-repos": [{"handle": "enterprise", "name": "Enterprise", "status": 0}, {"handle": "no-subscription", "name": "No-Subscription"}, {"handle": "test", "name": "Test"}]})
+        if p == "nodes/pve/firewall/options":
+            if m == "PUT":
+                for k in f.get("delete", "").split(","):
+                    node_fw_options.pop(k, None)
+                node_fw_options.update({k: v for k, v in f.items() if k != "delete"})
+            return self.send(dict(node_fw_options))
+        if p == "nodes/pve/firewall/log":
+            return self.send([{"n": i, "t": f"0 5 - 17/Dec/2026:10:00:{i:02d} +0300 policy DROP: IN=vmbr0 SRC=10.0.0.{i} DST=192.168.1.10 PROTO=TCP DPT=22"} for i in range(30)])
+        if p == "nodes/pve/disks/list":
+            return self.send([d for d in node_disks if q.get("type") != "unused" or not d["used"]])
+        if p == "nodes/pve/disks/smart":
+            return self.send({"health": "PASSED", "type": "ata", "attributes": [{"id": "5", "name": "Reallocated_Sector_Ct", "value": "200", "worst": "200", "threshold": "140", "raw": "0"},
+                                                                               {"id": "9", "name": "Power_On_Hours", "value": "71", "worst": "71", "threshold": "0", "raw": "21342"}]})
+        if p in ("nodes/pve/disks/initgpt", "nodes/pve/disks/wipedisk"):
+            return self.send(add_task(p.split("/")[-1], ""))
+        if p == "nodes/pve/disks/lvm":
+            return self.send({"leaf": 0, "children": [{"leaf": 0, "name": "pve", "size": 999653638144, "free": 16106127360, "children": [{"leaf": 1, "name": "/dev/nvme0n1p3", "size": 999653638144, "free": 16106127360}]}]})
+        if p == "nodes/pve/disks/lvmthin":
+            return self.send([{"lv": "data", "vg": "pve", "lv_size": 816043786240, "used": 42949672960, "metadata_size": 8350859264, "metadata_used": 104857600}])
+        if p == "nodes/pve/disks/directory":
+            return self.send([])
+        if p == "nodes/pve/disks/zfs":
+            return self.send([])
+        if p.startswith("nodes/pve/ceph/"):
+            return self.send(None, 500, "binary not installed: /usr/bin/ceph-mon")
+        if p == "nodes/pve/replication":
+            return self.send([])
+        if p == "nodes/pve/tasks":
+            return self.send(tasks[:int(q.get("limit", 50))])
         if p == "nodes/pve/subscription":
             return self.send({"status": "notfound", "message": "There is no subscription key"})
         handled, data, code, reason = coll_route(m, p, f)

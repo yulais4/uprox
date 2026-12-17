@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Navigation;
 using UProx.Controls;
 using UProx.Core.Models;
@@ -32,6 +33,8 @@ public sealed partial class GuestPage : Page
     {
         InitializeComponent();
         Unloaded += (_, _) => _console?.Shutdown();
+        RowOpen.Attach(ConfigList, item => item is ConfigRow row ? EditRowAsync(row) : Task.CompletedTask);
+        ConfigList.ContextRequested += ConfigList_ContextRequested;
         TimeframeBox.ItemsSource = TimeframeOption.All;
         TimeframeBox.SelectedIndex = 0;
     }
@@ -52,7 +55,6 @@ public sealed partial class GuestPage : Page
         KindIcon.Glyph = IsQemu ? "\uE7F4" : Glyphs.Container;
         DiskLabel.Text = IsQemu ? L.T("Загрузочный диск", "Boot disk") : L.T("Корневой диск", "Root disk");
         PauseButton.Visibility = ResumeButton.Visibility = ResetButton.Visibility = IsQemu ? Visibility.Visible : Visibility.Collapsed;
-        DnsButton.Visibility = IsQemu ? Visibility.Collapsed : Visibility.Visible;
         if (_session is null) return;
 
         _session.ResourcesUpdated += OnResourcesUpdated;
@@ -350,111 +352,29 @@ public sealed partial class GuestPage : Page
 
     #region Config
 
-    private static Dictionary<string, string> ConfigLabels => new()
-    {
-        ["name"] = L.T("Имя", "Name"),
-        ["hostname"] = L.T("Имя хоста", "Hostname"),
-        ["memory"] = L.T("Память, МиБ", "Memory, MiB"),
-        ["balloon"] = L.T("Минимум памяти (balloon), МиБ", "Minimum memory (balloon), MiB"),
-        ["swap"] = L.T("Подкачка, МиБ", "Swap, MiB"),
-        ["cores"] = L.T("Ядра", "Cores"),
-        ["sockets"] = L.T("Сокеты", "Sockets"),
-        ["vcpus"] = "vCPU",
-        ["cpu"] = L.T("Тип процессора", "CPU type"),
-        ["cpulimit"] = L.T("Лимит CPU", "CPU limit"),
-        ["cpuunits"] = L.T("Вес CPU", "CPU units"),
-        ["numa"] = "NUMA",
-        ["bios"] = "BIOS",
-        ["machine"] = L.T("Тип машины", "Machine type"),
-        ["ostype"] = L.T("Тип ОС", "OS type"),
-        ["arch"] = L.T("Архитектура", "Architecture"),
-        ["boot"] = L.T("Порядок загрузки", "Boot order"),
-        ["bootdisk"] = L.T("Загрузочный диск", "Boot disk"),
-        ["onboot"] = L.T("Автозапуск", "Start at boot"),
-        ["startup"] = L.T("Порядок запуска", "Start/Shutdown order"),
-        ["agent"] = "QEMU Guest Agent",
-        ["scsihw"] = L.T("SCSI-контроллер", "SCSI controller"),
-        ["vga"] = L.T("Видеоадаптер", "Display"),
-        ["protection"] = L.T("Защита от удаления", "Protection"),
-        ["tablet"] = L.T("Указатель-планшет", "Use tablet for pointer"),
-        ["hotplug"] = L.T("Горячее подключение", "Hotplug"),
-        ["efidisk0"] = L.T("EFI-диск", "EFI disk"),
-        ["tpmstate0"] = "TPM",
-        ["rootfs"] = L.T("Корневой диск", "Root disk"),
-        ["unprivileged"] = L.T("Непривилегированный", "Unprivileged"),
-        ["features"] = L.T("Возможности", "Features"),
-        ["nameserver"] = L.T("DNS-серверы", "DNS servers"),
-        ["searchdomain"] = L.T("DNS-домен", "DNS domain"),
-        ["tags"] = L.T("Теги", "Tags"),
-        ["template"] = L.T("Шаблон", "Template"),
-        ["kvm"] = L.T("Аппаратная виртуализация", "KVM hardware virtualization"),
-        ["localtime"] = L.T("Локальное время в RTC", "Use local time for RTC"),
-        ["cmode"] = L.T("Режим консоли", "Console mode"),
-        ["tty"] = L.T("Число TTY", "TTY count"),
-        ["console"] = L.T("Консоль", "Console"),
-        ["smbios1"] = "SMBIOS",
-        ["audio0"] = L.T("Аудио", "Audio"),
-        ["rng0"] = L.T("Генератор случайных чисел", "VirtIO RNG"),
-        ["watchdog"] = "Watchdog",
-        ["hookscript"] = L.T("Hook-скрипт", "Hookscript"),
-        ["lock"] = L.T("Блокировка", "Lock"),
-        ["parent"] = L.T("Текущий снапшот", "Current snapshot"),
-    };
-
-    private static readonly string[] Order =
-    {
-        "name", "hostname", "memory", "balloon", "swap", "sockets", "cores", "vcpus", "cpu", "cpulimit", "cpuunits", "numa",
-        "bios", "machine", "efidisk0", "tpmstate0", "scsihw", "vga", "rootfs",
-    };
-
-    private static readonly Regex DeviceKey = new(@"^(scsi|virtio|sata|ide|mp|unused|net|usb|hostpci|serial|parallel)(\d+)$", RegexOptions.Compiled);
-
-    private static string LabelFor(string key)
-    {
-        if (ConfigLabels.TryGetValue(key, out var label)) return label;
-        var m = DeviceKey.Match(key);
-        if (!m.Success) return key;
-        var n = m.Groups[2].Value;
-        return m.Groups[1].Value switch
-        {
-            "scsi" => L.T($"Диск SCSI {n}", $"SCSI disk {n}"),
-            "virtio" => L.T($"Диск VirtIO {n}", $"VirtIO disk {n}"),
-            "sata" => L.T($"Диск SATA {n}", $"SATA disk {n}"),
-            "ide" => L.T($"Диск IDE {n}", $"IDE disk {n}"),
-            "mp" => L.T($"Точка монтирования {n}", $"Mount point {n}"),
-            "unused" => L.T($"Неиспользуемый диск {n}", $"Unused disk {n}"),
-            "net" => L.T($"Сетевой адаптер {n}", $"Network device {n}"),
-            "usb" => L.T($"USB-устройство {n}", $"USB device {n}"),
-            "hostpci" => L.T($"PCI-устройство {n}", $"PCI device {n}"),
-            "serial" => L.T($"Последовательный порт {n}", $"Serial port {n}"),
-            "parallel" => L.T($"Параллельный порт {n}", $"Parallel port {n}"),
-            _ => key,
-        };
-    }
-
-    private static int SortRank(string key)
-    {
-        var i = Array.IndexOf(Order, key);
-        if (i >= 0) return i;
-        return DeviceKey.IsMatch(key) ? 100 : 200;
-    }
-
     private async Task LoadConfigAsync(bool showErrors)
     {
         if (_session is null || string.IsNullOrEmpty(Node)) return;
         try
         {
             _config = await _session.Client.GetGuestConfigAsync(Node, _kind, _vmid);
-            var skip = new HashSet<string> { "digest", "description", "vmgenid", "meta" };
-            var selectedKey = (ConfigList.SelectedItem as KeyValueRow)?.Key;
-            var rows = _config
-                .Where(kv => !skip.Contains(kv.Key))
-                .OrderBy(kv => SortRank(kv.Key))
-                .ThenBy(kv => kv.Key, StringComparer.Ordinal)
-                .Select(kv => new KeyValueRow(kv.Key, LabelFor(kv.Key), FormatValue(kv.Key, kv.Value)))
-                .ToList();
-            ConfigList.ItemsSource = rows;
-            ConfigList.SelectedItem = rows.FirstOrDefault(r => r.Key == selectedKey);
+            var pending = new List<PendingOption>();
+            try
+            {
+                pending = await _session.Client.GetGuestPendingAsync(Node, _kind, _vmid);
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"Guest {_id} pending: {ex.Message}");
+            }
+            var selectedKey = SelectedRow?.Key;
+            var groups = GuestConfigLayout.Build(_kind, _vmid, _config, pending);
+            ConfigList.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
+            if (groups.SelectMany(g => g).FirstOrDefault(r => r.Key == selectedKey) is { } selected)
+            {
+                ConfigList.SelectedItem = selected;
+                ConfigList.ScrollIntoView(selected);
+            }
             NotesPanel.SetText(_config.GetValueOrDefault("description"));
         }
         catch (Exception ex)
@@ -463,153 +383,126 @@ public sealed partial class GuestPage : Page
         }
     }
 
-    private static string FormatValue(string key, string value) => key switch
-    {
-        "onboot" or "protection" or "template" or "unprivileged" or "numa" or "tablet" or "kvm" or "localtime"
-            => value == "1" ? L.T("Да", "Yes") : value == "0" ? L.T("Нет", "No") : value,
-        _ => value,
-    };
-
     private async void ReloadConfig_Click(object sender, RoutedEventArgs e) => await LoadConfigAsync(showErrors: true);
 
-    #region Network devices
+    private ConfigRow? SelectedRow => ConfigList.SelectedItem as ConfigRow;
 
-    private string? SelectedNetKey => ConfigList.SelectedItem is KeyValueRow { Key: var k } && Regex.IsMatch(k, @"^net\d+$") ? k : null;
+    private GuestConfigTarget Target() => new()
+    {
+        Root = XamlRoot,
+        Node = Node,
+        Kind = _kind,
+        Vmid = _vmid,
+        Config = _config,
+        Running = Resource?.IsRunning == true,
+    };
 
     private void ConfigList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        => EditNetButton.IsEnabled = RemoveNetButton.IsEnabled = SelectedNetKey != null;
-
-    private async void ConfigList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
     {
-        if (SelectedNetKey != null) await EditNetAsync(SelectedNetKey);
+        var row = SelectedRow;
+        var remove = row is null ? null : GuestConfigEditor.RemoveText(Target(), row.Key);
+        EditRowButton.IsEnabled = row != null;
+        RemoveRowButton.IsEnabled = remove != null;
+        RemoveRowText.Text = remove ?? L.T("Удалить", "Remove");
     }
 
-    private async void AddNet_Click(object sender, RoutedEventArgs e) => await EditNetAsync(null);
-
-    private async void EditNet_Click(object sender, RoutedEventArgs e)
+    private void ConfigList_ContextRequested(UIElement sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
     {
-        if (SelectedNetKey is { } key) await EditNetAsync(key);
+        if (RowOpen.ItemAt(ConfigList, args.OriginalSource) is not ConfigRow row) return;
+        args.Handled = true;
+        ConfigList.SelectedItem = row;
+        var flyout = new MenuFlyout();
+        var edit = new MenuFlyoutItem { Text = L.T("Изменить…", "Edit…"), Icon = new FontIcon { Glyph = "\uE70F" } };
+        edit.Click += async (_, _) => await EditRowAsync(row);
+        flyout.Items.Add(edit);
+        if (GuestConfigEditor.RemoveText(Target(), row.Key) is { } removeText)
+        {
+            var remove = new MenuFlyoutItem { Text = removeText, Icon = new FontIcon { Glyph = "\uE74D" } };
+            remove.Click += async (_, _) => await RemoveRowAsync(row);
+            flyout.Items.Add(remove);
+        }
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        var copy = new MenuFlyoutItem { Text = L.T("Копировать значение", "Copy value"), Icon = new FontIcon { Glyph = "\uE8C8" } };
+        copy.Click += (_, _) =>
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(row.Value);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        };
+        flyout.Items.Add(copy);
+        if (args.TryGetPosition(ConfigList, out var point)) flyout.ShowAt(ConfigList, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        else if (ConfigList.ContainerFromItem(row) is FrameworkElement container) flyout.ShowAt(container);
     }
 
-    private async Task EditNetAsync(string? key)
+    private async void EditRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedRow is { } row) await EditRowAsync(row);
+    }
+
+    private async void RemoveRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedRow is { } row) await RemoveRowAsync(row);
+    }
+
+    private async void AddNet_Click(object sender, RoutedEventArgs e)
     {
         if (_session is null || string.IsNullOrEmpty(Node)) return;
         await LoadConfigAsync(showErrors: true);
-        if (await NetDeviceDialog.ShowAsync(XamlRoot, Node, _kind, _vmid, _config, key))
+        if (await NetDeviceDialog.ShowAsync(XamlRoot, Node, _kind, _vmid, _config, null))
             await LoadConfigAsync(showErrors: true);
     }
 
-    private async void RemoveNet_Click(object sender, RoutedEventArgs e)
+    private bool _editing;
+
+    private async Task EditRowAsync(ConfigRow row)
     {
-        if (_session is null || SelectedNetKey is not { } key) return;
-        if (!await Dialogs.ConfirmAsync(XamlRoot, L.T("Удалить сетевое устройство?", "Remove network device?"),
-                L.T($"Устройство {key} будет удалено из конфигурации.", $"Device {key} will be removed from the configuration."), L.T("Удалить", "Remove"), destructive: true))
-            return;
+        if (_editing || _session is null || string.IsNullOrEmpty(Node)) return;
+        _editing = true;
         try
         {
-            await _session.Client.UpdateGuestConfigAsync(Node, _kind, _vmid, new Dictionary<string, string?> { [key] = null });
+            // Edit what is on the server now, not what was loaded when the tab opened.
+            _config = await _session.Client.GetGuestConfigAsync(Node, _kind, _vmid);
+            if (await GuestConfigEditor.EditAsync(Target(), row.Key)) await AfterConfigChangeAsync(row.Key);
+        }
+        catch (Exception ex)
+        {
+            await Dialogs.ErrorAsync(XamlRoot, L.T("Не удалось изменить параметр", "Cannot change the option"), ex);
+        }
+        finally
+        {
+            _editing = false;
+        }
+    }
+
+    private async Task RemoveRowAsync(ConfigRow row)
+    {
+        if (_editing || _session is null || string.IsNullOrEmpty(Node)) return;
+        _editing = true;
+        try
+        {
+            _config = await _session.Client.GetGuestConfigAsync(Node, _kind, _vmid);
+            if (await GuestConfigEditor.RemoveAsync(Target(), row.Key, row.Label)) await AfterConfigChangeAsync(row.Key);
         }
         catch (Exception ex)
         {
             await Dialogs.ErrorAsync(XamlRoot, L.T("Не удалось удалить", "Remove failed"), ex);
+            await LoadConfigAsync(showErrors: false);
         }
-        await LoadConfigAsync(showErrors: true);
+        finally
+        {
+            _editing = false;
+        }
     }
 
-    private async void Dns_Click(object sender, RoutedEventArgs e)
+    private async Task AfterConfigChangeAsync(string key)
     {
-        if (_session is null || string.IsNullOrEmpty(Node)) return;
         await LoadConfigAsync(showErrors: true);
-        if (await NetDeviceDialog.ShowDnsAsync(XamlRoot, Node, _vmid, _config))
-            await LoadConfigAsync(showErrors: true);
-    }
-
-    #endregion
-
-    private async void EditConfig_Click(object sender, RoutedEventArgs e)
-    {
-        if (_session is null || string.IsNullOrEmpty(Node)) return;
-        await LoadConfigAsync(showErrors: true);
-
-        var nameKey = IsQemu ? "name" : "hostname";
-        string Get(string k, string def = "") => _config.TryGetValue(k, out var v) ? v : def;
-        double Num(string k, double def) => double.TryParse(Get(k), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : def;
-
-        var name = new TextBox { Header = IsQemu ? L.T("Имя", "Name") : L.T("Имя хоста", "Hostname"), Text = Get(nameKey) };
-        var cores = new NumberBox { Header = L.T("Ядра", "Cores"), Value = Num("cores", 1), Minimum = 1, Maximum = 512, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-        var memory = new NumberBox { Header = L.T("Память, МиБ", "Memory, MiB"), Value = Num("memory", 512), Minimum = 16, Maximum = 4 * 1024 * 1024, SmallChange = 256, LargeChange = 1024, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-        var onboot = new ToggleSwitch { Header = L.T("Запускать при загрузке узла", "Start at node boot"), IsOn = Get("onboot") == "1" };
-        var protection = new ToggleSwitch { Header = L.T("Защита от удаления", "Protection"), IsOn = Get("protection") == "1" };
-
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.Children.Add(cores);
-        Grid.SetColumn(memory, 1);
-        grid.Children.Add(memory);
-
-        var panel = new StackPanel { Spacing = 12, Width = 440 };
-        panel.Children.Add(name);
-        panel.Children.Add(grid);
-        ComboBox? cpuBox = null;
-        var currentCpu = CpuModels.TypeOf(Get("cpu"));
-        if (IsQemu)
-        {
-            cpuBox = FormLayout.Combo(L.T("Тип процессора", "CPU type"), CpuModels.Builtin(), currentCpu, editable: true);
-            if (cpuBox.SelectedItem is Opt o && o.Value != currentCpu) cpuBox.Text = currentCpu;
-            panel.Children.Add(cpuBox);
-            _ = LoadCpuModelsAsync(cpuBox, currentCpu);
-        }
-        panel.Children.Add(onboot);
-        panel.Children.Add(protection);
-        if (Resource?.IsRunning == true)
-            panel.Children.Add(new TextBlock { Text = L.T("Часть изменений (ядра, память) может вступить в силу только после перезапуска.", "Some changes (cores, memory) may take effect only after a restart."), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["LabelTextStyle"] });
-
-        var dialog = new ContentDialog
-        {
-            Title = L.T("Основные параметры", "Main options"),
-            Content = new ScrollViewer { Content = panel },
-            PrimaryButtonText = L.T("Сохранить", "Save"),
-            CloseButtonText = L.T("Отмена", "Cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        if (await Dialogs.ShowAsync(dialog, XamlRoot) != ContentDialogResult.Primary) return;
-
-        var changes = new Dictionary<string, string?>();
-        void Change(string key, string value, string current)
-        {
-            if (value != current) changes[key] = value;
-        }
-        Change(nameKey, name.Text.Trim(), Get(nameKey));
-        if (!double.IsNaN(cores.Value)) Change("cores", ((int)cores.Value).ToString(CultureInfo.InvariantCulture), Get("cores", "1"));
-        if (!double.IsNaN(memory.Value)) Change("memory", ((int)memory.Value).ToString(CultureInfo.InvariantCulture), Get("memory"));
-        if (cpuBox != null && FormLayout.Value(cpuBox) is { Length: > 0 } cpu && cpu != currentCpu)
-            changes["cpu"] = CpuModels.WithType(Get("cpu"), cpu);
-        Change("onboot", onboot.IsOn ? "1" : "0", Get("onboot", "0"));
-        Change("protection", protection.IsOn ? "1" : "0", Get("protection", "0"));
-
-        if (changes.Count == 0) return;
-        try
-        {
-            await _session.Client.UpdateGuestConfigAsync(Node, _kind, _vmid, changes);
-            await LoadConfigAsync(showErrors: true);
+        // The tree and the header show the name, tags and sizes.
+        if (key is "name" or "hostname" or "tags" or "#memory" or "memory" or "#cpu" or "cores" || key.StartsWith("unused", StringComparison.Ordinal))
             await (ShellPage.Current?.RefreshAsync() ?? Task.CompletedTask);
-        }
-        catch (Exception ex)
-        {
-            await Dialogs.ErrorAsync(XamlRoot, L.T("Не удалось сохранить параметры", "Cannot save the options"), ex);
-        }
     }
 
     #endregion
-
-    private async Task LoadCpuModelsAsync(ComboBox box, string current)
-    {
-        if (_session is null || string.IsNullOrEmpty(Node)) return;
-        var list = await CpuModels.LoadAsync(_session.Client, Node);
-        if (list.All(o => o.Value != current)) list.Insert(0, new Opt(current, current));
-        FormLayout.SetOptions(box, list, current);
-    }
 
     #region Snapshots
 

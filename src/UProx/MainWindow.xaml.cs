@@ -28,8 +28,41 @@ public sealed partial class MainWindow : Window
             p.PreferredMinimumHeight = 600;
         }
         RootGrid.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
+        // A closed InfoBar still takes its margin: keep the gap under it only while it is shown.
+        UpdateBar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty,
+            (_, _) => UpdateBar.Margin = new Thickness(12, 0, 12, UpdateBar.IsOpen ? 8 : 0));
         // The settings item exists only once the template is applied.
-        Nav.Loaded += (_, _) => LocalizeSettingsItem();
+        Nav.Loaded += (_, _) =>
+        {
+            LocalizeSettingsItem();
+            FixPaneToggleToolTip();
+        };
+        // NavigationView sets a new tooltip on the menu button whenever the pane opens or closes.
+        Nav.PaneOpened += (_, _) => FixPaneToggleToolTip();
+        Nav.PaneClosed += (_, _) => FixPaneToggleToolTip();
+    }
+
+    /// <summary>
+    /// The menu button sits right under the title bar, and its tooltip opened above it, over the button itself,
+    /// in the system language. Show it below the button, in the app language.
+    /// </summary>
+    private void FixPaneToggleToolTip()
+    {
+        if (FindByName(Nav, "TogglePaneButton") is not Button button) return;
+        var text = Nav.IsPaneOpen ? L.T("Закрыть меню", "Close navigation") : L.T("Открыть меню", "Open navigation");
+        ToolTipService.SetToolTip(button, new ToolTip { Content = text, Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Bottom });
+        AutomationProperties.SetName(button, text);
+    }
+
+    private static FrameworkElement? FindByName(DependencyObject root, string name)
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement { Name: var n } fe && n == name) return fe;
+            if (FindByName(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     private void LocalizeSettingsItem()
@@ -45,6 +78,8 @@ public sealed partial class MainWindow : Window
     public void Start()
     {
         ApplyTheme(SettingsService.Current.Theme);
+        SessionGuard.Start(DispatcherQueue);
+        StartUpdates();
         RefreshConnections();
         RootFrame.Navigate(typeof(LoginPage), new LoginRequest(SettingsService.Current.LastServerId));
     }
@@ -60,6 +95,21 @@ public sealed partial class MainWindow : Window
     {
         RootFrame.Navigate(typeof(ShellPage));
         RootFrame.BackStack.Clear();
+    }
+
+    /// <summary>
+    /// Closes the connection and shows the login page: "Log out" in the shell, or the automatic
+    /// disconnect (<see cref="SessionGuard"/>), which also closes the console windows.
+    /// </summary>
+    public void EndSession(string? message = null, bool closeConsoles = false)
+    {
+        (RootFrame.Content as ShellPage)?.Shutdown();
+        if (closeConsoles) Views.ConsoleWindow.CloseAll();
+        var session = Session.Current;
+        Session.Current = null;
+        session?.Client.Logout();
+        session?.Dispose();
+        NavigateToLogin(message);
     }
 
     /// <summary>Login page; with no profile id the last used server is shown.</summary>

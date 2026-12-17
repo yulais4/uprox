@@ -475,6 +475,29 @@ public sealed class ProxmoxClient : IDisposable
         await PutAsync($"{GuestPath(node, kind, vmid)}/config", form, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Options with changes that apply only after a restart (GET …/pending).</summary>
+    public async Task<List<PendingOption>> GetGuestPendingAsync(string node, GuestKind kind, int vmid, CancellationToken ct = default)
+    {
+        var data = await SendAsync(HttpMethod.Get, $"{GuestPath(node, kind, vmid)}/pending", ct: ct).ConfigureAwait(false);
+        var result = new List<PendingOption>();
+        if (data is not { ValueKind: JsonValueKind.Array } list) return result;
+        foreach (var e in list.EnumerateArray())
+        {
+            string? S(string name) => e.TryGetProperty(name, out var v) ? ProxmoxJson.ScalarToString(v) : null;
+            var key = S("key");
+            if (string.IsNullOrEmpty(key)) continue;
+            result.Add(new PendingOption(key, S("value"), S("pending"), S("delete") is "1" or "2"));
+        }
+        return result;
+    }
+
+    /// <summary>Grows a disk (PUT …/resize). <paramref name="size"/> is like "+10G". Returns the task UPID when the server runs it as a task.</summary>
+    public async Task<string?> ResizeGuestDiskAsync(string node, GuestKind kind, int vmid, string disk, string size, CancellationToken ct = default)
+    {
+        var data = await PutAsync($"{GuestPath(node, kind, vmid)}/resize", new[] { P("disk", disk), P("size", size) }, ct).ConfigureAwait(false);
+        return data is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
+    }
+
     /// <summary>
     /// IP addresses of a guest: via the QEMU guest agent for VMs, via /interfaces for containers.
     /// Returns lines like "eth0: 192.168.1.5/24". Empty when unavailable (agent not running etc.).
@@ -712,10 +735,15 @@ public sealed class ProxmoxClient : IDisposable
     #region Console
 
     /// <summary>URL of the built-in noVNC / xterm.js console page (needs the PVEAuthCookie cookie).</summary>
-    public Uri GetConsoleUri(string node, GuestKind? kind, int? vmid, string? name, bool preferXterm = false)
+    /// <param name="nodeCommand">Node shell only: "upgrade" runs the package upgrade as in the web UI's Upgrade button.</param>
+    public Uri GetConsoleUri(string node, GuestKind? kind, int? vmid, string? name, bool preferXterm = false, string? nodeCommand = null)
     {
         string query;
-        if (kind is null)
+        if (kind is null && nodeCommand == "upgrade")
+        {
+            query = $"console=upgrade&{(preferXterm ? "xtermjs" : "novnc")}=1&vmid=0&node={Seg(node)}&resize=scale&cmd=";
+        }
+        else if (kind is null)
         {
             query = $"console=shell&{(preferXterm ? "xtermjs" : "novnc")}=1&node={Seg(node)}&resize=scale&cmd=";
         }
@@ -732,7 +760,7 @@ public sealed class ProxmoxClient : IDisposable
 
 
     /// <summary>Starts a VNC proxy on the node for a guest console (kind set) or the node shell (kind null).</summary>
-    public async Task<VncProxyInfo> StartVncProxyAsync(string node, GuestKind? kind, int? vmid, CancellationToken ct = default)
+    public async Task<VncProxyInfo> StartVncProxyAsync(string node, GuestKind? kind, int? vmid, CancellationToken ct = default, string? nodeCommand = null)
     {
         var path = kind switch
         {
@@ -743,6 +771,7 @@ public sealed class ProxmoxClient : IDisposable
         var args = new List<KeyValuePair<string, string>> { P("websocket", true) };
         // Older qemu-server versions return a usable VNC password only when asked; newer ones ignore the flag.
         if (kind == GuestKind.Qemu) args.Add(P("generate-password", true));
+        if (kind is null && !string.IsNullOrEmpty(nodeCommand)) args.Add(P("cmd", nodeCommand));
         var data = await PostAsync(path, args, ct).ConfigureAwait(false);
         var info = FromData<VncProxyInfo>(data) ?? throw new ProxmoxApiException("vncproxy: empty response", null);
         info.WebSocketPath = (kind switch

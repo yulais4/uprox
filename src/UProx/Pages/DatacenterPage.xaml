@@ -193,6 +193,7 @@
                         <ListView
                             x:Name="GuestsList"
                             IsItemClickEnabled="True"
+                            ItemsSource="{x:Bind Guests}"
                             ItemClick="Guests_ItemClick"
                             ItemContainerStyle="{StaticResource TableListViewItemStyle}"
                             SelectionMode="None">
@@ -208,16 +209,16 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="130" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Kind}" />
-                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Node}" />
+                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Kind, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Node, Mode=OneWay}" />
                                         <StackPanel Grid.Column="3" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
-                                            <Ellipse Width="8" Height="8" Fill="{x:Bind StatusBrush}" />
-                                            <TextBlock Text="{x:Bind Status}" />
+                                            <Ellipse Width="8" Height="8" Fill="{x:Bind StatusBrush, Mode=OneWay}" />
+                                            <TextBlock Text="{x:Bind Status, Mode=OneWay}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Cpu}" />
-                                        <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{x:Bind Mem}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Uptime}" />
+                                        <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Cpu, Mode=OneWay}" />
+                                        <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{x:Bind Mem, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Uptime, Mode=OneWay}" />
                                     </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
