@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="UProx.Views.TemplateCatalog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l="using:UProx.Localization"
+    xmlns:views="using:UProx.Views">
+
+    <Grid Width="900" Height="500" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <InfoBar x:Name="ErrorBar" IsClosable="False" IsOpen="False" Severity="Error" />
+        <Grid Grid.Row="1">
+            <TextBox
+                x:Name="SearchBox"
+                Width="320"
+                HorizontalAlignment="Left"
+                AutomationProperties.Name="{l:Tr Ru='Поиск', En='Search'}"
+                PlaceholderText="{l:Tr Ru='Поиск: имя, описание', En='Search: name, description'}"
+                TextChanged="SearchBox_TextChanged" />
+            <CheckBox x:Name="AllArchCheck" HorizontalAlignment="Right" Click="AllArch_Click" Content="{l:Tr Ru='Показать все архитектуры', En='Show all architectures'}" />
+        </Grid>
+        <Grid Grid.Row="2" Padding="12,4,12,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="50" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="100" />
+                <ColumnDefinition Width="100" />
+                <ColumnDefinition Width="1.3*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Тип', En='Type'}" />
+            <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Имя', En='Name'}" />
+            <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Версия', En='Version'}" />
+            <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Архитектура', En='Architecture'}" />
+            <TextBlock Grid.Column="4" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Описание', En='Description'}" />
+        </Grid>
+        <ListView x:Name="List" Grid.Row="3" ItemContainerStyle="{StaticResource TableListViewItemStyle}" SelectionChanged="List_SelectionChanged" SelectionMode="Single">
+            <ListView.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate x:DataType="views:TemplateGroup">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListView.GroupStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="views:TemplateRow">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="50" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="1.3*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Type}" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Item.Template}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Version}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{x:Bind Architecture}" />
+                        <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Headline}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Headline}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="EmptyText" Grid.Row="3" Margin="12,8" Style="{StaticResource LabelTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+        <ProgressRing x:Name="Busy" Grid.Row="3" IsActive="False" />
+    </Grid>
+</UserControl>

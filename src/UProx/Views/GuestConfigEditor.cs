@@ -376,7 +376,7 @@ public static class GuestConfigEditor
     public static List<Opt> OsTypes(GuestKind kind) => kind == GuestKind.Qemu
         ? new()
         {
-            new("l26", "Linux 6.x – 2.6"), new("l24", "Linux 2.4"),
+            new("l26", LinuxL26Text()), new("l24", "Linux 2.4"),
             new("win11", "Windows 11 / 2022 / 2025"), new("win10", "Windows 10 / 2016 / 2019"), new("win8", "Windows 8.x / 2012 / 2012 R2"),
             new("win7", "Windows 7 / 2008 R2"), new("wvista", "Windows Vista / 2008"), new("wxp", "Windows XP / 2003"), new("w2k", "Windows 2000"),
             new("solaris", "Solaris"), new("other", L.T("Другая", "Other")),
@@ -387,6 +387,21 @@ public static class GuestConfigEditor
             new("devuan", "Devuan"), new("fedora", "Fedora"), new("gentoo", "Gentoo"), new("nixos", "NixOS"), new("opensuse", "openSUSE"),
             new("ubuntu", "Ubuntu"), new("unmanaged", L.T("Не управляется", "Unmanaged")),
         };
+
+    /// <summary>
+    /// Label of the "l26" OS type. The value is the same on every server, but the newest kernel named in the
+    /// PVE web UI follows the release: 4.x on PVE 5, 5.x on PVE 6 and 7, 6.x on PVE 8, 7.x on PVE 9 and later.
+    /// </summary>
+    public static string LinuxL26Text(string? pveVersion = null) => $"Linux {LinuxKernelText(pveVersion)}";
+
+    /// <summary>"7.x – 2.6": the kernel range of "l26" for this server's PVE version.</summary>
+    public static string LinuxKernelText(string? pveVersion = null)
+    {
+        pveVersion ??= Session.Current?.Version?.Version;
+        var major = int.TryParse(pveVersion?.Split('.', '-')[0], out var m) ? m : 9;
+        var newest = major switch { <= 5 => "4.x", <= 7 => "5.x", 8 => "6.x", _ => "7.x" };
+        return $"{newest} – 2.6";
+    }
 
     public static string OsText(GuestKind kind, string value) => OsTypes(kind).FirstOrDefault(o => o.Value == value)?.Text ?? value;
 
@@ -418,7 +433,7 @@ public static class GuestConfigEditor
         new("tty", "/dev/tty[N]"), new("console", "/dev/console"), new("shell", L.T("Оболочка (shell)", "Shell")),
     };
 
-    private static List<Opt> CacheModes() => new()
+    public static List<Opt> CacheModes() => new()
     {
         new("", L.T("По умолчанию (без кэша)", "Default (No cache)")), new("directsync", "Direct sync"), new("writethrough", "Write through"),
         new("writeback", "Write back"), new("unsafe", L.T("Write back (небезопасно)", "Write back (unsafe)")), new("none", L.T("Без кэша", "No cache")),

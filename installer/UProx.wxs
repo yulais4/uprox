@@ -29,13 +29,27 @@
 
     <SummaryInformation Description="!(loc.Description)" />
 
-    <!-- Newer version replaces the old one; reinstalling the same version is allowed. -->
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.Downgrade)" />
+    <!--
+      Newer version replaces the old one; reinstalling the same version is allowed. The old version is removed inside
+      the transaction (afterInstallInitialize): when the upgrade fails or is cancelled, Windows Installer brings it back.
+    -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.Downgrade)" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="UProx.ico" SourceFile="$(var.PublishDir)\Assets\UProx.ico" />
     <Property Id="ARPPRODUCTICON" Value="UProx.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://www.proxmox.com/" />
+    <!-- Details of the entry in Apps & features: UProx's own pages (UProx is not made by Proxmox). -->
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/yulais4/uprox" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/yulais4/uprox/issues" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/yulais4/uprox/releases" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+
+    <!-- TargetPlatformMinVersion of the app. VersionNT stays 603 on Windows 10 and 11, so the build number is read instead. -->
+    <Property Id="WINDOWSBUILD">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR WINDOWSBUILD &gt;= 17763" Message="!(loc.OldWindows)" />
+
     <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />
 
     <!-- ProgramFiles6432Folder: "Program Files" for 64-bit packages (-arch x64/arm64), "(x86)" only for -arch x86. -->
@@ -116,6 +130,8 @@
     <!-- Wizard: language, welcome, scope (just me / all users), folder, install, finish with "Launch UProx" (no license page). -->
     <UI>
       <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+      <!-- Headings of the language page; WixUI_InstallDir does not define this style. -->
+      <TextStyle Id="WixUI_Font_Emphasized" FaceName="Tahoma" Size="8" Bold="yes" />
 
       <!-- Bilingual on purpose: it is shown before the language is chosen. -->
       <Dialog Id="UProxLanguageDlg" Width="370" Height="270" Title="!(loc.InstallScopeDlg_Title)">

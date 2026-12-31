@@ -76,6 +76,11 @@ public sealed class ServerProfile
     public Dictionary<string, string> SshHostKeys { get; set; } = new();
     public bool RememberSecret { get; set; }
     public DateTime? LastUsed { get; set; }
+    /// <summary>Folders of the tree and the guests in them; kept on this computer only (see <see cref="GuestFolders"/>).</summary>
+    public List<GuestFolder> Folders { get; set; } = new();
+    /// <summary>VMIDs in the Favorites folder. A favorite also stays in its own folder or node.</summary>
+    public List<int> Favorites { get; set; } = new();
+    public bool FavoritesCollapsed { get; set; }
 
     [JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Host : Name;
@@ -84,6 +89,17 @@ public sealed class ServerProfile
     public string Subtitle => AuthMode == AuthMode.ApiToken
         ? L.T($"{Host}:{Port} · токен {TokenId}", $"{Host}:{Port} · token {TokenId}")
         : $"{Host}:{Port} · {Username}@{Realm}";
+}
+
+/// <summary>A folder of VMs and containers in the tree. A guest is in one folder at most.</summary>
+public sealed class GuestFolder
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>Folder this one is in; null at the top of the tree.</summary>
+    public string? ParentId { get; set; }
+    public string Name { get; set; } = "";
+    public bool Collapsed { get; set; }
+    public List<int> Guests { get; set; } = new();
 }
 
 public sealed class AppSettings

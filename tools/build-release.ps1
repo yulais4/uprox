@@ -106,6 +106,14 @@ if (-not $SkipMsi) {
                     -o (Join-Path $work "$culture.msi")
             }
         }
+        # Microsoft's consistency checks (ICE), without those that do not fit this package:
+        #   ICE03 - language ids inside Windows App SDK DLLs;
+        #   ICE34 - UPROXLANGUAGE has no default on purpose: a silent install must keep the user's language;
+        #   ICE57 - one package for "just me" and "all users": HKMU and the Start menu folder follow the scope together;
+        #   ICE61 - reinstalling the same version is allowed on purpose.
+        Invoke-Checked 'wix msi validate' {
+            dotnet wix msi validate (Join-Path $work 'en-US.msi') -sice ICE03 -sice ICE34 -sice ICE57 -sice ICE61
+        }
         Copy-Item (Join-Path $work 'en-US.msi') $msi -Force
         Write-Host '== MSI languages' -ForegroundColor Cyan
         & (Join-Path $PSScriptRoot 'msi-languages.ps1') -Base $msi -Languages @{ 1049 = (Join-Path $work 'ru-RU.msi') }

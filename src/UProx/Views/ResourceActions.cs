@@ -54,6 +54,8 @@ public static class ResourceActions
             {
                 if (clustered) items.Add(Item(L.T("Мигрировать…", "Migrate…"), "\uE8AB", () => MigrateAsync(root, r)));
                 items.Add(Item(L.T("Клонировать…", "Clone…"), "\uE8C8", () => CloneAsync(root, r)));
+                items.Add(new MenuFlyoutSeparator());
+                FolderDialogs.AddGuestItems(items, r, root);
                 return;
             }
 
@@ -79,6 +81,8 @@ public static class ResourceActions
             if (clustered) items.Add(Item(L.T("Мигрировать…", "Migrate…"), "\uE8AB", () => MigrateAsync(root, r)));
             items.Add(Item(L.T("Клонировать…", "Clone…"), "\uE8C8", () => CloneAsync(root, r)));
             items.Add(Item(L.T("Преобразовать в шаблон", "Convert to template"), "\uE8A5", () => ConvertToTemplateAsync(root, r)));
+            items.Add(new MenuFlyoutSeparator());
+            FolderDialogs.AddGuestItems(items, r, root);
             items.Add(new MenuFlyoutSeparator());
             items.Add(Item(L.T("Консоль", "Console"), "\uE756", () => { OpenGuestConsole(root, r); return Task.CompletedTask; }));
         }
@@ -308,6 +312,7 @@ public static class ResourceActions
         try
         {
             var upid = await S.Client.DeleteGuestAsync(node, kind, vmid, purge.IsChecked == true);
+            GuestFolders.ForgetWhenGone(vmid);
             S.NotifyTaskStarted(upid);
             return true;
         }

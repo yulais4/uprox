@@ -172,57 +172,7 @@
                 <Border Padding="0,12,0,4" Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Margin="16,0,0,8" Style="{StaticResource CardHeaderTextStyle}" Text="{l:Tr Ru='Все гостевые системы', En='All guests'}" />
-                        <Grid Padding="28,0,28,6" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="110" />
-                                <ColumnDefinition Width="130" />
-                                <ColumnDefinition Width="90" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="130" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='ID (имя)', En='ID (name)'}" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Тип', En='Type'}" />
-                            <TextBlock Grid.Column="2" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Узел', En='Node'}" />
-                            <TextBlock Grid.Column="3" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Состояние', En='Status'}" />
-                            <TextBlock Grid.Column="4" Style="{StaticResource ColumnHeaderTextStyle}" Text="CPU" />
-                            <TextBlock Grid.Column="5" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Память', En='Memory'}" />
-                            <TextBlock Grid.Column="6" Style="{StaticResource ColumnHeaderTextStyle}" Text="{l:Tr Ru='Время работы', En='Uptime'}" />
-                        </Grid>
-                        <ListView
-                            x:Name="GuestsList"
-                            IsItemClickEnabled="True"
-                            ItemsSource="{x:Bind Guests}"
-                            ItemClick="Guests_ItemClick"
-                            ItemContainerStyle="{StaticResource TableListViewItemStyle}"
-                            SelectionMode="None">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:GuestRow">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="70" />
-                                            <ColumnDefinition Width="110" />
-                                            <ColumnDefinition Width="130" />
-                                            <ColumnDefinition Width="90" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Kind, Mode=OneWay}" />
-                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind Node, Mode=OneWay}" />
-                                        <StackPanel Grid.Column="3" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
-                                            <Ellipse Width="8" Height="8" Fill="{x:Bind StatusBrush, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind Status, Mode=OneWay}" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Cpu, Mode=OneWay}" />
-                                        <TextBlock Grid.Column="5" VerticalAlignment="Center" Text="{x:Bind Mem, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{x:Bind Uptime, Mode=OneWay}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+                        <controls:GuestTable x:Name="GuestsTable" />
                     </StackPanel>
                 </Border>
             </StackPanel>

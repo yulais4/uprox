@@ -82,7 +82,7 @@ def resources():
     out.append({"id": "storage/pve/local", "type": "storage", "node": "pve", "storage": "local", "status": "available",
                 "plugintype": "dir", "content": "iso,vztmpl,backup,import", "disk": 12 << 30, "maxdisk": 100 << 30, "shared": 0})
     out.append({"id": "storage/pve/local-lvm", "type": "storage", "node": "pve", "storage": "local-lvm", "status": "available",
-                "plugintype": "lvmthin", "content": "images,rootdir", "disk": 40 << 30, "maxdisk": 350 << 30, "shared": 0})
+                "plugintype": "lvmthin", "content": "images,rootdir", "disk": 275 << 30, "maxdisk": 350 << 30, "shared": 0})
     return out
 
 
@@ -193,6 +193,30 @@ def coll_route(m, p, f):
 
 
 # ---------------------------------------------------------------- VNC console (vncproxy + vncwebsocket)
+
+def _apl(section, package, version, headline, arch="amd64", ext="tar.zst", osname=None):
+    name = f"{package}_{version}_{arch}.{ext}" if osname is None else f"{osname}-{package}_{version}_{arch}.{ext}"
+    host = "http://download.proxmox.com/images"
+    return {"template": name, "type": "lxc", "package": package, "version": version, "architecture": arch, "headline": headline,
+            "description": headline, "os": osname or package.split("-")[0], "section": section, "infopage": "https://pve.proxmox.com/wiki/Linux_Container",
+            "location": f"{host}/{section}/{name}", "source": host, "sha512sum": "0" * 128}
+
+
+# Container template catalog (GET aplinfo); unordered, as the real API returns it.
+APLINFO = [
+    _apl("turnkeylinux", "nextcloud", "18.1-1", "TurnKey Nextcloud", ext="tar.gz", osname="debian-12-turnkey"),
+    _apl("system", "debian-13-standard", "13.1-2", "Debian 13 Trixie (standard)"),
+    _apl("system", "ubuntu-24.04-standard", "24.04-2", "Ubuntu 24.04 Noble (standard)"),
+    _apl("system", "alpine-3.22-default", "20250617", "LXC default image for alpine 3.22 (20250617)", ext="tar.xz"),
+    _apl("system", "debian-13-standard", "13.1-2", "Debian 13 Trixie (standard)", arch="arm64"),
+    _apl("mail", "proxmox-mail-gateway-9.0-standard", "9.0-1", "Proxmox Mail Gateway 9.0"),
+    _apl("system", "debian-12-standard", "12.12-1", "Debian 12 Bookworm (standard)"),
+    _apl("system", "fedora-42-default", "20250428", "LXC default image for fedora 42 (20250428)", ext="tar.xz"),
+    _apl("system", "archlinux-base", "20240911-1", "ArchLinux base image."),
+    _apl("system", "rockylinux-10-default", "20251001", "LXC default image for rockylinux 10 (20251001)", ext="tar.xz"),
+    _apl("turnkeylinux", "wordpress", "18.2-1", "TurnKey WordPress", ext="tar.gz", osname="debian-12-turnkey"),
+    _apl("turnkeylinux", "gitea", "18.0-1", "TurnKey Gitea", ext="tar.gz", osname="debian-12-turnkey"),
+]
 
 downloads = {}  # upid -> (start, length, url, path) of simulated download-url tasks
 DOWNLOAD_SECONDS = 15
@@ -454,7 +478,8 @@ class H(BaseHTTPRequestHandler):
                               "swap": {"total": 8 << 30, "used": 0, "free": 8 << 30},
                               "rootfs": {"total": 100 << 30, "used": 12 << 30, "avail": 88 << 30, "free": 88 << 30},
                               "kversion": "Linux 6.14.8-2-pve #1 SMP PREEMPT_DYNAMIC", "pveversion": "pve-manager/9.1.2/3cd4a1b5e8f0a2c1",
-                              "boot-info": {"mode": "efi", "secureboot": 0}})
+                              "boot-info": {"mode": "efi", "secureboot": 0},
+                              "current-kernel": {"sysname": "Linux", "release": "6.14.8-2-pve", "version": "#1 SMP PREEMPT_DYNAMIC", "machine": "x86_64"}})
         if p == "nodes/pve/rrddata":
             return self.send(rrd("node"))
         if p == "nodes/pve/network" and m == "GET":
@@ -463,8 +488,10 @@ class H(BaseHTTPRequestHandler):
             return self.send([{"service": "pveproxy", "name": "pveproxy", "desc": "PVE API Proxy Server", "state": "running", "active-state": "active"},
                               {"service": "pvedaemon", "name": "pvedaemon", "desc": "PVE API Daemon", "state": "running", "active-state": "active"},
                               {"service": "postfix", "name": "postfix", "desc": "Postfix Mail Transport Agent", "state": "stopped", "active-state": "inactive"}])
+        if p == "nodes/pve/capabilities/qemu/machines":
+            return self.send([{"id": f"pc-{t}-{v}", "type": t, "version": v} for t in ("q35", "i440fx") for v in ("10.1", "10.0", "9.2")])
         if p == "nodes/pve/storage":
-            sts = [{"storage": "local", "type": "dir", "content": "iso,vztmpl,backup", "active": 1, "enabled": 1, "avail": 88 << 30, "total": 100 << 30, "used": 12 << 30},
+            sts = [{"storage": "local", "type": "dir", "content": "iso,vztmpl,backup,images", "active": 1, "enabled": 1, "avail": 88 << 30, "total": 100 << 30, "used": 12 << 30},
                    {"storage": "local-lvm", "type": "lvmthin", "content": "images,rootdir", "active": 1, "enabled": 1, "avail": 310 << 30, "total": 350 << 30, "used": 40 << 30}]
             if q.get("content"):
                 sts = [x for x in sts if q["content"] in x["content"].split(",")]
@@ -503,6 +530,20 @@ class H(BaseHTTPRequestHandler):
             return self.send({"filename": fn, "size": 663748608, "mimetype": "application/x-iso9660-image"})
         if p == "mock/uploads":
             return self.send(upload_events)
+        if p == "nodes/pve/aplinfo":
+            if m == "GET":
+                return self.send(APLINFO)
+            apl = next((a for a in APLINFO if a["template"] == f.get("template")), None)
+            if apl is None:
+                return self.send(None, 400, "Parameter verification failed. template: no such template")
+            if FILES:
+                os.makedirs(os.path.join(FILES, "var/lib/vz/template/cache"), exist_ok=True)
+                with open(os.path.join(FILES, "var/lib/vz/template/cache", apl["template"]), "wb") as fh:
+                    fh.write(os.urandom(1 << 20))
+            upload_events.append({"op": "aplinfo", **f})
+            upid = add_task("download", apl["template"])
+            downloads[upid] = (time.time(), 130 << 20, apl["location"], f"/var/lib/vz/template/cache/{apl['template']}")
+            return self.send(upid)
         if p.startswith("nodes/pve/storage/"):
             parts = p.split("/")
             st = parts[3]
@@ -539,6 +580,7 @@ class H(BaseHTTPRequestHandler):
                 items = []
                 if st == "local":
                     items = [{"volid": "local:iso/debian-13.1.0-amd64-netinst.iso", "content": "iso", "format": "iso", "size": 754974720, "ctime": START - 99999},
+                             {"volid": "local:iso/virtio-win-0.1.285.iso", "content": "iso", "format": "iso", "size": 771751936, "ctime": START - 99000},
                              {"volid": "local:vztmpl/debian-13-standard_13.1-1_amd64.tar.zst", "content": "vztmpl", "format": "tzst", "size": 130000000, "ctime": START - 88888},
                              {"volid": "local:backup/vzdump-qemu-100-2026_12_13-01_00_00.vma.zst", "content": "backup", "format": "vma.zst", "size": 2147483648, "ctime": START - 70000, "vmid": 100, "notes": "web01"},
                              {"volid": "local:backup/vzdump-lxc-200-2026_12_13-01_10_00.tar.zst", "content": "backup", "format": "tar.zst", "size": 314572800, "ctime": START - 69000, "vmid": 200, "notes": "dns"}]
@@ -596,6 +638,10 @@ class H(BaseHTTPRequestHandler):
             parts = p.split("/")
             vid = int(parts[3])
             g = guests.get(vid)
+            if m == "DELETE" and len(parts) == 4 and g:
+                del guests[vid]
+                configs.pop(vid, None)
+                return self.send(add_task("qmdestroy" if g["type"] == "qemu" else "vzdestroy", vid))
             if not g:
                 return self.send(None, 500, f"Configuration file for {vid} does not exist")
             rest = "/".join(parts[4:])
