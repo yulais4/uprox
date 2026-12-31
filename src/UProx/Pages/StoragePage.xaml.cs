@@ -64,6 +64,7 @@ public sealed partial class StoragePage : Page
         ContentFilter.SelectedIndex = 0;
         UploadButton.IsEnabled = types.Any(t => t is "iso" or "vztmpl" or "import" or "backup");
         DownloadUrlButton.IsEnabled = types.Any(t => t is "iso" or "vztmpl" or "import");
+        TemplatesButton.IsEnabled = types.Contains("vztmpl");
 
         await Task.WhenAll(LoadContentAsync(), LoadRrdAsync());
     }
@@ -543,7 +544,19 @@ public sealed partial class StoragePage : Page
             return;
         }
         var started = await DownloadUrlDialog.ShowAsync(XamlRoot, _session, _node, _storage, types.Select(t => new Opt(t, ContentNames.GetValueOrDefault(t, t))).ToList());
-        if (started is null) return;
+        if (started != null) await FollowDownloadAsync(started);
+    }
+
+    private async void Templates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null) return;
+        if (await TemplateCatalog.ShowAsync(XamlRoot, _session, _node, _storage) is { } started) await FollowDownloadAsync(started);
+    }
+
+    /// <summary>Shows the progress of a download the node has started, then the new file.</summary>
+    private async Task FollowDownloadAsync(DownloadUrlDialog.Started started)
+    {
+        if (_session is null) return;
         if (started.Upid != null && !Transfer.IsBusy)
             await Transfer.RunAsync(L.T($"Узел {_node} скачивает {started.FileName}", $"Node {_node} is downloading {started.FileName}"),
                 (progress, ct) => FileTransfer.TrackDownloadTaskAsync(_session, started.Upid, started.Size, Transfer, progress, ct));

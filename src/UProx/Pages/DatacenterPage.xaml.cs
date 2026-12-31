@@ -18,7 +18,6 @@ public sealed partial class DatacenterPage : Page
     private static readonly Dictionary<string, string> LastSub = new();
 
     public ObservableCollection<NodeRow> Nodes { get; } = new();
-    public ObservableCollection<GuestRow> Guests { get; } = new();
 
     private readonly List<Section> _sections = Sections.Build();
     private Session? _session;
@@ -140,8 +139,7 @@ public sealed partial class DatacenterPage : Page
         var guests = res.Where(r => r.IsGuest).OrderBy(r => r.VmId).ToList();
 
         CollectionSync.Sync(Nodes, nodes.Select(n => new NodeRow(n)).ToList(), n => n.Name, (a, b) => a.Update(nodes.First(n => n.Node == b.Name)));
-        var byId = guests.ToDictionary(g => g.Id);
-        CollectionSync.Sync(Guests, guests.Select(g => new GuestRow(g)).ToList(), g => g.Id, (a, b) => a.Update(byId[b.Id]));
+        GuestsTable.Show(guests);
 
         var vms = guests.Where(g => g.Type == "qemu" && !g.Template).ToList();
         var cts = guests.Where(g => g.Type == "lxc" && !g.Template).ToList();
@@ -227,11 +225,6 @@ public sealed partial class DatacenterPage : Page
     private void Nodes_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is NodeRow n) ShellPage.Current?.SelectResource($"node/{n.Name}");
-    }
-
-    private void Guests_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is GuestRow g) ShellPage.Current?.SelectResource(g.Id);
     }
 
     #endregion

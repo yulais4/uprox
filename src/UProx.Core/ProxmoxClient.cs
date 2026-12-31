@@ -689,6 +689,14 @@ public sealed class ProxmoxClient : IDisposable
         return AsUpid(await PostAsync($"nodes/{Seg(node)}/storage/{Seg(storage)}/download-url", form, ct).ConfigureAwait(false));
     }
 
+    /// <summary>Container templates of the Proxmox catalog, as the node last fetched it (pveam update).</summary>
+    public Task<List<ApplianceTemplate>> GetApplianceTemplatesAsync(string node, CancellationToken ct = default)
+        => GetAsync<List<ApplianceTemplate>>($"nodes/{Seg(node)}/aplinfo", ct: ct);
+
+    /// <summary>Lets the node download a template of the catalog into the storage; the node verifies the checksum. Returns the task UPID.</summary>
+    public async Task<string?> DownloadApplianceTemplateAsync(string node, string storage, string template, CancellationToken ct = default)
+        => AsUpid(await PostAsync($"nodes/{Seg(node)}/aplinfo", [P("storage", storage), P("template", template)], ct).ConfigureAwait(false));
+
     /// <summary>Uploads an ISO image, container template or import image (VM disk, OVA). Returns the task UPID.</summary>
     public async Task<string?> UploadToStorageAsync(string node, string storage, string content, string fileName, Stream data,
         IProgress<double>? progress = null, CancellationToken ct = default)

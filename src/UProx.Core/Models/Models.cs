@@ -126,6 +126,16 @@ public sealed class NodeStatus
 
     [JsonPropertyName("boot-info")]
     public BootInfo? BootInfo { get; set; }
+
+    /// <summary>Running kernel (PVE 8 and later).</summary>
+    [JsonPropertyName("current-kernel")]
+    public KernelInfo? CurrentKernel { get; set; }
+}
+
+public sealed class KernelInfo
+{
+    /// <summary>Hardware name as in "uname -m": x86_64, aarch64.</summary>
+    public string? Machine { get; set; }
 }
 
 public sealed class BootInfo
@@ -387,6 +397,20 @@ public sealed class UrlMetadata
     public string? Filename { get; set; }
     public long? Size { get; set; }
     public string? Mimetype { get; set; }
+}
+
+/// <summary>Container template of the Proxmox catalog, item of GET /nodes/{node}/aplinfo.</summary>
+public sealed class ApplianceTemplate
+{
+    /// <summary>File name, also the ID to download it by.</summary>
+    public string Template { get; set; } = "";
+    public string? Type { get; set; }
+    public string? Package { get; set; }
+    public string? Version { get; set; }
+    /// <summary>Debian name: amd64, arm64. Absent in some records.</summary>
+    public string? Architecture { get; set; }
+    public string? Headline { get; set; }
+    public string? Section { get; set; }
 }
 
 /// <summary>An option with a change waiting for a restart: current value, new value, or removal.</summary>

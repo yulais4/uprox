@@ -40,16 +40,17 @@
   - HA, SDN, ACME, Firewall, Metric Server, Resource Mappings, Notifications, Support.
 
   Tables support add, edit, delete and filter.
-- **Create VM and CT.** A one-page wizard: OS or template, disk, CPU and memory (every QEMU CPU model; the list comes from the node on PVE 8+), network, and for containers also IPv4/IPv6, DNS, password and SSH keys.
+- **Create VM and CT.** Step-by-step wizards with the same steps as in the PVE web UI. VM: OS, system (graphic card, machine, BIOS, EFI disk, TPM), disks, CPU (every QEMU CPU model; the list comes from the node on PVE 8+), memory, network. Container: template, root disk and mount points, CPU, memory, network with IPv4/IPv6, DNS, password and SSH keys.
 - **Guests.** For VMs and containers:
   - start, shutdown, reboot, stop, pause, reset;
   - an embedded console in a tab or a separate window: noVNC or xterm.js through WebView2, or a built-in VNC client that needs no browser at all;
   - IP addresses and RRD charts;
   - hardware and options in the order of the PVE web UI (VM: Hardware, Options; container: Resources, Network, DNS, Options), with defaults for options that are not set and changes that wait for a restart marked; a double-click edits any row: memory and ballooning, processors, BIOS, display, machine, SCSI controller, disks (cache, discard, SSD, IO thread, grow), CD/DVD (ISO, host drive, none), network devices (bridge, VLAN, MAC, firewall, rate limit, MTU, and for containers static or DHCP IP, gateway and DNS), boot order, hotplug, guest agent, SMBIOS, mount points, container features and the rest; disks can be detached, unused disks attached or removed;
   - snapshots and backups (create, restore, delete), clone, migrate, delete.
+- **Folders and Favorites.** VMs and containers in the tree can be sorted into folders: from the context menu, by drag and drop, or with a checklist on the folder page, which also shows the state and load of its guests. A guest in a folder is not listed under its node. Favorites is always there; a favorite also stays in its own place. Folders can be nested. They work across the nodes of a cluster and are kept on this computer for each server; Proxmox VE itself is not changed.
 - **Notes.** Datacenter, node, VM and container notes appear on their Summary pages and support Markdown (headings, emphasis, lists, task lists, tables, code, links), as in the PVE web UI. Code blocks are highlighted for bash, Python, JavaScript/TypeScript, JSON, YAML, PowerShell and diff (```bash and so on). A click on the notes opens the editor with a preview and a Markdown cheat sheet, each of which can be shown or hidden.
 - **Nodes.** A horizontal menu like the node menu in the PVE web UI: Search, Summary (load, details, charts), Notes, Shell; System (services, network with apply and revert, certificates, DNS, hosts, options, time, system log); Updates (package list, upgrade in a console, changelog) and repositories; Firewall (rules, options, log); Disks (S.M.A.R.T., GPT initialization, wipe, LVM, LVM-Thin, directory, ZFS); Ceph; Replication; Task history; Subscription. Reboot and shutdown, bulk start and stop.
-- **Storage.** Usage and content. Upload of ISO images, container templates, VM import images (.qcow2, .raw, .vmdk, .ova) and backups; download from a URL straight to the node; saving any file-based volume (backups, ISO images, templates, disk images) to this computer. The Proxmox API cannot send files or accept backups, so those two go directly to the node over SFTP (SSH), with the node key confirmed on first use.
+- **Storage.** Usage and content; the tree shows how full a storage is right at its icon, as the PVE web UI does. Upload of ISO images, container templates, VM import images (.qcow2, .raw, .vmdk, .ova) and backups; download from a URL straight to the node; container templates from the Proxmox catalog, with search; saving any file-based volume (backups, ISO images, templates, disk images) to this computer. The Proxmox API cannot send files or accept backups, so those two go directly to the node over SFTP (SSH), with the node key confirmed on first use.
 - **Tasks.** The cluster task log with a live task log and a stop button.
 - **Interface.** Russian and English, light and dark themes, both switchable in Settings. The app theme may differ from the Windows one.
 - **Automatic disconnect.** In Settings → Connection UProx can disconnect after N minutes without keyboard or mouse input in its windows, and after N minutes in which the server does not answer. Both are off by default (0). On disconnect the console windows close and the login screen opens.
@@ -95,11 +96,11 @@ If UProx is already installed for all users (version 0.2.0 from before this chan
 
 ```powershell
 # For all users (from an administrator prompt)
-msiexec /i UProx-0.2.1-win-x64.msi /qn
+msiexec /i UProx-0.2.3-win-x64.msi /qn
 # Just for the current user, no administrator rights
-msiexec /i UProx-0.2.1-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
+msiexec /i UProx-0.2.3-win-x64.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn
 # Uninstall
-msiexec /x UProx-0.2.1-win-x64.msi /qn
+msiexec /x UProx-0.2.3-win-x64.msi /qn
 ```
 
 Optional properties: `UPROXLANGUAGE=ru` (or `en`, `system`) sets the UProx language; without it the app keeps its own setting. `ProductLanguage=1049` (or `1033`) picks the installer language, e.g. for `/qb`.
@@ -148,6 +149,7 @@ The script publishes a self-contained Release build and writes two files to `dis
 
 - The installer is built with [WiX Toolset 5](https://wixtoolset.org/). It is a local dotnet tool (`.config/dotnet-tools.json`): the script runs `dotnet tool restore` and adds the WiX extensions itself, so nothing has to be installed by hand.
 - The package is described in `installer/UProx.wxs`, and its texts are in `installer/*.wxl`. The script builds it once per language and `tools/msi-languages.ps1` merges them: the English MSI is the base, and the Russian one is embedded as a language transform that Windows Installer applies on a Russian Windows.
+- The script checks the MSI with the Windows Installer consistency rules (`wix msi validate`) and stops on an error.
 - The version comes from `<Version>` in `src/UProx/UProx.csproj`. Bump it before you release an update.
 - A release build needs about 1 GB of free disk space.
 

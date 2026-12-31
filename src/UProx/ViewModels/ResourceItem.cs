@@ -14,6 +14,7 @@ public enum ResourceKind
     Qemu,
     Lxc,
     Storage,
+    Folder,
 }
 
 /// <summary>A node of the resource tree (the "Server View" of the web UI).</summary>
@@ -83,8 +84,22 @@ public sealed class ResourceItem : Observable
     }
 
 
-    /// <summary>Running/online status dot is hidden for the datacenter row.</summary>
-    public Visibility DotVisibility => Kind == ResourceKind.Datacenter ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>Running/online status dot is hidden for the datacenter and folder rows.</summary>
+    public Visibility DotVisibility => Kind is ResourceKind.Datacenter or ResourceKind.Folder ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Folder the guest is listed in (<see cref="GuestFolders"/> id); null under its node.</summary>
+    public string? FolderId { get; private init; }
+
+    /// <summary>Guests and the user's folders can be dragged to folders.</summary>
+    public bool CanDrag => Kind is ResourceKind.Qemu or ResourceKind.Lxc || Kind == ResourceKind.Folder && Id != GuestFolders.FavoritesId;
+
+    private const double UsageMaxHeight = 12;
+    private double _usageHeight;
+    private Visibility _usageVisibility = Visibility.Collapsed;
+
+    /// <summary>Fill of the usage bar at the storage icon, as in the web UI (the bar is drawn in ShellPage.xaml).</summary>
+    public double UsageHeight { get => _usageHeight; private set => Set(ref _usageHeight, value); }
+    public Visibility UsageVisibility { get => _usageVisibility; private set => Set(ref _usageVisibility, value); }
 
     private ResourceItem(string id, ResourceKind kind)
     {
@@ -106,7 +121,18 @@ public sealed class ResourceItem : Observable
         Tooltip = Title;
     }
 
-    public static ResourceItem FromResource(ClusterResource r)
+    /// <summary>A folder with its guests (all of them, for the tooltip; the tree may show fewer when filtering).</summary>
+    public static ResourceItem Folder(string id, IReadOnlyCollection<ClusterResource> guests)
+    {
+        var item = new ResourceItem(id, ResourceKind.Folder) { IsExpanded = !GuestFolders.IsCollapsed(id) };
+        item.Title = GuestFolders.NameOf(id);
+        item.Glyph = GuestFolders.GlyphOf(id);
+        var running = guests.Count(g => g.IsRunning);
+        item.Tooltip = L.T($"Каталог «{item.Title}»: машин {guests.Count}, работают {running}", $"Folder \"{item.Title}\": {guests.Count} guests, {running} running");
+        return item;
+    }
+
+    public static ResourceItem FromResource(ClusterResource r, string? folderId = null)
     {
         var kind = r.Type switch
         {
@@ -115,7 +141,7 @@ public sealed class ResourceItem : Observable
             "lxc" => ResourceKind.Lxc,
             _ => ResourceKind.Storage,
         };
-        var item = new ResourceItem(r.Id, kind) { IsExpanded = kind == ResourceKind.Node };
+        var item = new ResourceItem(r.Id, kind) { IsExpanded = kind == ResourceKind.Node, FolderId = folderId };
         item.Apply(r);
         return item;
     }
@@ -123,6 +149,11 @@ public sealed class ResourceItem : Observable
     public void Apply(ResourceItem fresh)
     {
         if (fresh.Resource != null) Apply(fresh.Resource);
+        else if (Kind == ResourceKind.Folder)
+        {
+            Title = fresh.Title;
+            Tooltip = fresh.Tooltip;
+        }
     }
 
     public void Apply(ClusterResource r)
@@ -158,6 +189,9 @@ public sealed class ResourceItem : Observable
                 StatusBrush = StatusBrushes.ForStatus(r.Status);
                 Tooltip = L.T($"Хранилище {r.Storage} на {r.Node}: {Fmt.UsedOf(r.Disk, r.MaxDisk)}", $"Storage {r.Storage} on {r.Node}: {Fmt.UsedOf(r.Disk, r.MaxDisk)}");
                 ContentOpacity = r.Status == "available" ? 1 : 0.6;
+                var known = r.MaxDisk > 0 && r.Disk is not null;
+                UsageVisibility = known ? Visibility.Visible : Visibility.Collapsed;
+                UsageHeight = known ? Math.Round(Math.Clamp((double)r.Disk! / (double)r.MaxDisk!, 0, 1) * UsageMaxHeight, 1) : 0;
                 break;
         }
     }

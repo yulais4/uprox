@@ -113,6 +113,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <AutoSuggestBox
                         x:Name="SearchBox"
@@ -123,9 +124,18 @@
                             <KeyboardAccelerator Key="F" Invoked="FocusSearch_Invoked" Modifiers="Control" />
                         </AutoSuggestBox.KeyboardAccelerators>
                     </AutoSuggestBox>
+                    <Button
+                        x:Name="NewFolderButton"
+                        Grid.Column="1"
+                        AutomationProperties.Name="{l:Tr Ru='Новый каталог', En='New folder'}"
+                        Click="NewFolder_Click"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="{l:Tr Ru='Новый каталог для VM и контейнеров', En='New folder for VMs and containers'}">
+                        <FontIcon FontSize="14" Glyph="&#xE8F4;" />
+                    </Button>
                     <DropDownButton
                         x:Name="SortButton"
-                        Grid.Column="1"
+                        Grid.Column="2"
                         AutomationProperties.Name="{l:Tr Ru='Сортировка', En='Sort'}"
                         Style="{StaticResource SubtleButtonStyle}"
                         ToolTipService.ToolTip="{l:Tr Ru='Сортировка VM и контейнеров', En='Sort VMs and containers'}">
@@ -147,9 +157,18 @@
                     Padding="0,0,0,8"
                     CanDragItems="False"
                     CanReorderItems="False"
+                    Collapsed="Tree_Collapsed"
+                    Expanding="Tree_Expanding"
                     ItemsSource="{x:Bind RootItems}"
                     SelectionChanged="Tree_SelectionChanged"
                     SelectionMode="Single">
+                    <!-- Smooth opening and closing: new rows fade in and the rows below slide (by default they jump).  -->
+                    <TreeView.ItemContainerTransitions>
+                        <TransitionCollection>
+                            <AddDeleteThemeTransition />
+                            <RepositionThemeTransition IsStaggeringEnabled="False" />
+                        </TransitionCollection>
+                    </TreeView.ItemContainerTransitions>
                     <TreeView.ItemTemplate>
                         <DataTemplate x:DataType="vm:ResourceItem">
                             <TreeViewItem
@@ -159,35 +178,61 @@
                                 <TreeViewItem.ContextFlyout>
                                     <MenuFlyout Opening="ItemMenu_Opening" />
                                 </TreeViewItem.ContextFlyout>
-                                <StackPanel Opacity="{x:Bind ContentOpacity, Mode=OneWay}" Orientation="Horizontal" Spacing="10">
-                                    <Grid Width="20" Height="20">
-                                        <FontIcon FontSize="16" Glyph="{x:Bind Glyph, Mode=OneWay}" />
-                                        <Ellipse
+                                <!-- The transparent background makes the whole row a drop target. No CanDrag: see Tree_PointerMoved.  -->
+                                <Grid
+                                    Tag="row"
+                                    AllowDrop="True"
+                                    Background="Transparent"
+                                    DragOver="Row_DragOver"
+                                    DragStarting="Row_DragStarting"
+                                    Drop="Row_Drop"
+                                    DropCompleted="Row_DropCompleted">
+                                    <StackPanel Opacity="{x:Bind ContentOpacity, Mode=OneWay}" Orientation="Horizontal" Spacing="10">
+                                        <Grid Width="20" Height="20">
+                                            <FontIcon FontSize="16" Glyph="{x:Bind Glyph, Mode=OneWay}" />
+                                            <Ellipse
+                                                Width="8"
+                                                Height="8"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Bottom"
+                                                Fill="{x:Bind StatusBrush, Mode=OneWay}"
+                                                Stroke="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                                StrokeThickness="1"
+                                                Visibility="{x:Bind DotVisibility}" />
+                                        </Grid>
+                                        <!-- Storage usage: a small gauge at the icon that fills from the bottom, as in the web UI.  -->
+                                        <Border
                                             Width="8"
-                                            Height="8"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Bottom"
-                                            Fill="{x:Bind StatusBrush, Mode=OneWay}"
-                                            Stroke="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                                            StrokeThickness="1"
-                                            Visibility="{x:Bind DotVisibility}" />
-                                    </Grid>
-                                    <ItemsControl
-                                        VerticalAlignment="Center"
-                                        IsTabStop="False"
-                                        ItemTemplate="{StaticResource TreeTagTemplate}"
-                                        ItemsPanel="{StaticResource TreeTagsPanel}"
-                                        ItemsSource="{x:Bind LeftTagChips, Mode=OneWay}"
-                                        Visibility="{x:Bind LeftTagsVisibility, Mode=OneWay}" />
-                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                    <ItemsControl
-                                        VerticalAlignment="Center"
-                                        IsTabStop="False"
-                                        ItemTemplate="{StaticResource TreeTagTemplate}"
-                                        ItemsPanel="{StaticResource TreeTagsPanel}"
-                                        ItemsSource="{x:Bind RightTagChips, Mode=OneWay}"
-                                        Visibility="{x:Bind RightTagsVisibility, Mode=OneWay}" />
-                                </StackPanel>
+                                            Height="16"
+                                            Margin="-6,0,0,0"
+                                            Padding="1"
+                                            VerticalAlignment="Center"
+                                            BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="1"
+                                            Visibility="{x:Bind UsageVisibility, Mode=OneWay}">
+                                            <Rectangle
+                                                Height="{x:Bind UsageHeight, Mode=OneWay}"
+                                                VerticalAlignment="Bottom"
+                                                Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </Border>
+                                        <ItemsControl
+                                            VerticalAlignment="Center"
+                                            IsTabStop="False"
+                                            ItemTemplate="{StaticResource TreeTagTemplate}"
+                                            ItemsPanel="{StaticResource TreeTagsPanel}"
+                                            ItemsSource="{x:Bind LeftTagChips, Mode=OneWay}"
+                                            Visibility="{x:Bind LeftTagsVisibility, Mode=OneWay}" />
+                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                        <ItemsControl
+                                            VerticalAlignment="Center"
+                                            IsTabStop="False"
+                                            ItemTemplate="{StaticResource TreeTagTemplate}"
+                                            ItemsPanel="{StaticResource TreeTagsPanel}"
+                                            ItemsSource="{x:Bind RightTagChips, Mode=OneWay}"
+                                            Visibility="{x:Bind RightTagsVisibility, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
                             </TreeViewItem>
                         </DataTemplate>
                     </TreeView.ItemTemplate>

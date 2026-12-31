@@ -1,6 +1,7 @@
 <WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="ru-RU" Codepage="1251">
   <String Id="Description" Value="Панель управления Proxmox VE" />
   <String Id="Downgrade" Value="Уже установлена более новая версия UProx. Сначала удалите её." />
+  <String Id="OldWindows" Value="Для UProx нужна Windows 10 версии 1809 (сборка 17763) или новее." />
   <String Id="LaunchApp" Value="Запустить UProx" />
   <!-- Страница «Область установки» (строки WixUI, короче, чтобы помещались в три строки). -->
   <String Id="InstallScopeDlgPerUserDescription" Value="[ProductName] будет установлен в профиль пользователя (AppData\Local\Programs) и доступен только вам. Права администратора не нужны." />

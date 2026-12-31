@@ -95,10 +95,16 @@
                             <TextBlock Text="{l:Tr Ru='Скачать по ссылке…', En='Download from URL…'}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="SaveButton" Click="Save_Click" IsEnabled="False">
+                    <Button x:Name="TemplatesButton" Click="Templates_Click" ToolTipService.ToolTip="{l:Tr Ru='Шаблоны контейнеров из каталога Proxmox', En='Container templates from the Proxmox catalog'}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xE8F1;" />
+                            <TextBlock Text="{l:Tr Ru='Шаблоны CT…', En='CT Templates…'}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SaveButton" Click="Save_Click" IsEnabled="False" ToolTipService.ToolTip="{l:Tr Ru='Сохранить на компьютер', En='Save to this computer'}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="14" Glyph="&#xE896;" />
-                            <TextBlock Text="{l:Tr Ru='Сохранить на компьютер…', En='Save to computer…'}" />
+                            <TextBlock Text="{l:Tr Ru='Сохранить…', En='Save…'}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="DeleteButton" Click="Delete_Click" IsEnabled="False">
